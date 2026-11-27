@@ -1,4 +1,4 @@
-vname: Short diario
+name: Short diario
 
 on:
   schedule:
@@ -65,4 +65,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log:${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
