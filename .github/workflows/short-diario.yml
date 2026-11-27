@@ -1,4 +1,4 @@
-name: Short diario
+vname: Short diario
 
 on:
   schedule:
@@ -57,10 +57,12 @@ jobs:
       - name: Avisarte para aprobar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --title "🎬 Revisar short: $(cat output/titulo.txt)" --body-file output/resumen.md
+        run: |
+          gh issue create --title "🎬 Revisar short: $(cat output/titulo.txt)" --body-file output/resumen.md
 
       - name: Avisar si falló
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
