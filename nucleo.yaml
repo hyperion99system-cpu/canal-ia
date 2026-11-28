@@ -123,12 +123,12 @@ estilo_visual:
   prohibido: "texto dentro de los dibujos, imágenes externas, scripts, fuentes"
 
 # ---------------------------------------------------------------- 8. Escenarios
-# Cada video tiene MÍNIMO 3 fondos distintos (máximo 4). Así la historia viaja y nunca se ve igual.
+# Cada video tiene MÍNIMO 3 fondos distintos, sin máximo: entre más, mejor. Así la historia viaja.
 escenarios:
   minimo: 3
-  maximo: 4
   regla: >
-    Usa SIEMPRE de 3 a 4 escenarios distintos, y que la historia viaje entre ellos: por ejemplo
+    Usa SIEMPRE 3 o más escenarios distintos (sin límite: si cada escena puede ir en un lugar
+    nuevo, mejor), y que la historia viaje entre ellos: por ejemplo
     el lugar donde vive el personaje, un acercamiento (dentro del cuerpo, bajo tierra, en el espacio,
     en el pasado) y un lugar final para el giro o la pregunta. Cambia de escenario como mucho cada
     2 escenas; nunca 3 escenas seguidas en el mismo lugar.
@@ -221,7 +221,7 @@ efectos:
 control_calidad:
   - "Guion: escenas, largo, números con letras, título en pregunta"
   - "Tema nuevo: no se parece a ninguno publicado"
-  - "Plan de animación: personajes con nombre, de 3 a 4 escenarios con ambiente vivo, nunca 3 escenas seguidas en el mismo lugar, cámaras que no se repiten seguidas"
+  - "Plan de animación: personajes con nombre, 3 o más escenarios con ambiente vivo, nunca 3 escenas seguidas en el mismo lugar, cámaras que no se repiten seguidas"
   - "Datos: una segunda IA verifica que todo sea cierto"
   - "Dibujos: todos los SVG se dibujan bien, sin vacíos ni manchas"
   - "Revisión visual: una IA mira un cuadro por escena y confirma que coincide con la voz"
