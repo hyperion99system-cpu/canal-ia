@@ -21,7 +21,7 @@ concurrency: short-diario
 jobs:
   short:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60   # con 3 o más fondos y hasta 3 intentos, un video puede tardar bastante
     steps:
       - uses: actions/checkout@v4
         with:
