@@ -76,6 +76,31 @@ Devuelve SOLO un JSON válido, sin texto extra, con esta forma:
 """
 
 
+ESQUEMA_GUION = {
+    "type": "object",
+    "properties": {
+        "tema": {"type": "string"},
+        "titulo": {"type": "string"},
+        "descripcion": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "escenas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "texto": {"type": "string"},
+                    "busqueda_video": {"type": "string"},
+                },
+                "required": ["texto", "busqueda_video"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["tema", "titulo", "descripcion", "tags", "escenas"],
+    "additionalProperties": False,
+}
+
+
 def generar_guion(historial):
     import anthropic
 
@@ -84,10 +109,19 @@ def generar_guion(historial):
               .replace("__USADOS__", usados).replace("__MIN__", str(config.PALABRAS_MIN))
               .replace("__MAX__", str(config.PALABRAS_MAX)))
     client = anthropic.Anthropic()
-    msg = client.messages.create(model=config.MODELO_GUION, max_tokens=2000,
-                                 messages=[{"role": "user", "content": prompt}])
-    texto = "".join(b.text for b in msg.content if b.type == "text")
-    data = json.loads(texto[texto.index("{"): texto.rindex("}") + 1])
+    # output_config.format obliga a la IA a devolver un JSON válido con esta forma exacta.
+    msg = client.messages.create(
+        model=config.MODELO_GUION,
+        max_tokens=16000,
+        messages=[{"role": "user", "content": prompt}],
+        output_config={"format": {"type": "json_schema", "schema": ESQUEMA_GUION}},
+    )
+    if msg.stop_reason == "refusal":
+        raise RuntimeError("La IA rechazó escribir este guion; se reintenta con otro tema.")
+    if msg.stop_reason == "max_tokens":
+        raise RuntimeError("La respuesta de la IA quedó cortada.")
+    texto = next(b.text for b in msg.content if b.type == "text")
+    data = json.loads(texto)
     assert data["escenas"] and all(e["texto"].strip() for e in data["escenas"])
     return data
 
@@ -114,7 +148,49 @@ def generar_voz(texto, mp3):
 
 
 # ---------------------------------------------------------------- 3. clips
+def _bajar(url, destino):
+    with requests.get(url, stream=True, timeout=120) as resp:
+        resp.raise_for_status()
+        with open(destino, "wb") as out:
+            shutil.copyfileobj(resp.raw, out)
+
+
 def descargar_clip(busqueda, destino, usados):
+    """Usa Pixabay si hay PIXABAY_API_KEY; si no, Pexels."""
+    if os.environ.get("PIXABAY_API_KEY"):
+        return _clip_pixabay(busqueda, destino, usados)
+    return _clip_pexels(busqueda, destino, usados)
+
+
+def _clip_pixabay(busqueda, destino, usados):
+    key = os.environ["PIXABAY_API_KEY"]
+    for q in [busqueda, " ".join(busqueda.split()[:2]), "abstract background"]:
+        r = requests.get("https://pixabay.com/api/videos/", timeout=30,
+                         params={"key": key, "q": q[:100], "per_page": 20, "safesearch": "true"})
+        r.raise_for_status()
+        candidatos = []
+        for v in r.json().get("hits", []):
+            if v["id"] in usados:
+                continue
+            for calidad in ("large", "medium"):
+                f = (v.get("videos") or {}).get(calidad) or {}
+                w, h = f.get("width") or 0, f.get("height") or 0
+                if f.get("url") and max(w, h) >= 1280:
+                    # Preferimos videos verticales; los horizontales se recortan a 9:16.
+                    candidatos.append((h > w, v["id"], f["url"]))
+                    break
+        if not candidatos:
+            continue
+        random.shuffle(candidatos)
+        candidatos.sort(key=lambda c: not c[0])
+        _, vid, url = candidatos[0]
+        _bajar(url, destino)
+        usados.add(vid)
+        return
+    raise RuntimeError(f"Sin clip para: {busqueda}")
+
+
+def _clip_pexels(busqueda, destino, usados):
     hdr = {"Authorization": os.environ["PEXELS_API_KEY"]}
     for q in [busqueda, " ".join(busqueda.split()[:2]), "abstract background"]:
         r = requests.get("https://api.pexels.com/videos/search", headers=hdr, timeout=30,
@@ -129,10 +205,7 @@ def descargar_clip(busqueda, destino, usados):
             if not files:
                 continue
             f = min(files, key=lambda f: abs(f["height"] - 1920))
-            with requests.get(f["link"], stream=True, timeout=120) as resp:
-                resp.raise_for_status()
-                with open(destino, "wb") as out:
-                    shutil.copyfileobj(resp.raw, out)
+            _bajar(f["link"], destino)
             usados.add(v["id"])
             return
     raise RuntimeError(f"Sin clip para: {busqueda}")
