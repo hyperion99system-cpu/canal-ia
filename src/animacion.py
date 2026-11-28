@@ -26,12 +26,13 @@ PARALLAX = {"lejos": 0.35, "medio": 0.7, "frente": 1.15}
 TRANSICION = 0.45                     # segundos de transición al cambiar de escenario
 
 NUCLEO = config.NUCLEO
-EXPRESIONES = NUCLEO["personajes"]["expresiones"]
+EXPRESIONES = list(NUCLEO["personajes"]["expresiones"])
 ACCIONES = list(NUCLEO["acciones"])
 EFECTOS = ["ninguno"] + list(NUCLEO["efectos"])
 CAMARAS = list(NUCLEO["camaras"])
 AMBIENTES = list(NUCLEO["ambiente"])
-PARTICULAS = ["burbujas", "estrellas", "polvo", "nieve", "chispas", "hojas", "ninguna"]
+PARTICULAS = list(NUCLEO["particulas"])
+FRASES = NUCLEO["frases"]
 GOLPE = 0.3                           # segundos del "golpe de cámara" entre escenas del mismo lugar
 
 
@@ -119,12 +120,35 @@ def _dicc(d):
     return "\n".join(f"- \"{k}\": {v}" for k, v in d.items())
 
 
-def prompt_historia(serie, usados):
+def elegir_frases(historial):
+    """Una frase de gancho, de giro y de pregunta final al azar, distinta a la del video anterior."""
+    antes = next((h.get("frases") for h in reversed(historial) if h.get("frases")), {}) or {}
+    elegidas = {}
+    for tipo, opciones in FRASES.items():
+        libres = [f for f in opciones if f != antes.get(tipo)] or opciones
+        elegidas[tipo] = random.choice(libres)
+    return elegidas
+
+
+def _norm(txt):
+    """Minúsculas, sin tildes ni signos: para comparar frases."""
+    import unicodedata
+    txt = unicodedata.normalize("NFD", txt.lower())
+    txt = "".join(c for c in txt if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9ñ ]+", " ", txt).split())
+
+
+def prompt_historia(serie, usados, frases):
     """Arma las instrucciones de la IA a partir del núcleo (la metodología del canal)."""
     n = NUCLEO
     ide, fmt = n["identidad"], n["formato"]
     pasos = "\n".join(f"{i + 1}. {p['paso']}: {p['que_hace']} Ejemplo: \"{p['ejemplo']}\""
                       for i, p in enumerate(n["estructura"]))
+    pasos += f"""
+FRASES DE HOY (obligatorias, tal cual, para que cada video suene distinto):
+- Gancho: la primera escena termina con "{frases['gancho']}" ({{prota}} = el nombre del protagonista).
+- Giro: la escena del giro EMPIEZA con "{frases['giro']}".
+- Pregunta final: la última escena es exactamente "{frases['pregunta_final']}"."""
     return f"""Eres el guionista y director de animación de {ide['canal']}, un canal de YouTube Shorts
 animados de {ide['nicho']}. Público: {ide['publico']}. Tono: {ide['tono']}. Idioma: {ide['idioma']}.
 Hoy toca la serie: "{serie}".
@@ -171,16 +195,15 @@ EFECTOS (0 a 2 por escena, "color" en #rrggbb, x/y relativos):
 """
 
 
-ESQUEMA_PERSONAJES = {
+ESQUEMA_PERSONAJES = {  # una cara por cada expresión del núcleo
     "type": "object",
     "properties": {
         "actores": {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {"id": {"type": "string"}, "svg_normal": {"type": "string"},
-                               "svg_feliz": {"type": "string"}, "svg_asustado": {"type": "string"}},
-                "required": ["id", "svg_normal", "svg_feliz", "svg_asustado"], "additionalProperties": False,
+                "properties": {"id": {"type": "string"}, **{f"svg_{e}": {"type": "string"} for e in EXPRESIONES}},
+                "required": ["id"] + [f"svg_{e}" for e in EXPRESIONES], "additionalProperties": False,
             },
         },
     },
@@ -213,12 +236,11 @@ def prompt_personajes(actores_txt):
 Dibuja en SVG a estos actores:
 {actores_txt}
 
-Para cada actor: svg_normal, svg_feliz y svg_asustado.
+Para cada actor, una versión por cada cara: {", ".join(f"svg_{e}" for e in EXPRESIONES)}.
 - viewBox="0 0 400 400", {ev['personajes']}.
-- Las tres versiones son el MISMO dibujo; solo cambia la cara: normal (ojos abiertos, sonrisa leve),
-  feliz (ojos cerrados en arco, gran sonrisa, mejillas rosadas), asustado (ojos muy abiertos con pupilas
-  pequeñas, boca en O, gotas de sudor, colores un poco más pálidos).
-- Si el actor es un objeto sin cara, repite el mismo SVG en las tres.
+- Todas las versiones son el MISMO dibujo; solo cambia la cara:
+{chr(10).join(f"  {e}: {d}" for e, d in NUCLEO['personajes']['expresiones'].items())}
+- Si el actor es un objeto sin cara, repite el mismo SVG en todas.
 - Debe reconocerse al instante qué es.
 Prohibido: {ev['prohibido']}. {_TECNICO}"""
 
@@ -289,12 +311,43 @@ def validar_plan(data):
             problemas.append(f"el personaje {a['id']} no tiene nombre")
     for e in data["escenarios"]:  # ambiente vivo: si la IA lo olvidó, se pone uno que sirva en casi todo
         e["ambiente"] = [x for x in e.get("ambiente", []) if x in AMBIENTES][:2] or ["luciernagas"]
-    previa = None  # dos escenas seguidas nunca con la misma cámara
-    for esc in data["escenas"]:
-        if esc["camara"] == previa:
-            esc["camara"] = next(c for c in ("acercar", "paneo_derecha", "orbita", "paneo_izquierda", "diagonal")
-                                 if c != previa and c in CAMARAS)
-        previa = esc["camara"]
+    escenas = data["escenas"]
+    # ---- frases del día (gancho, giro y pregunta final)
+    frases = data.get("frases") or {}
+    giro = None
+    if frases and escenas:
+        prota = next((a["nombre"] for a in data["actores"] if a["rol"] == "protagonista"), "")
+        trozos = [_norm(t) for t in frases["gancho"].replace("{prota}", "|").split("|") if _norm(t)]
+        if not all(t in _norm(escenas[0]["texto"]) for t in trozos) or _norm(prota) not in _norm(escenas[0]["texto"]):
+            problemas.append("la primera escena no usa la frase de gancho de hoy con el nombre del protagonista")
+        giro = next((i for i, e in enumerate(escenas) if _norm(e["texto"]).startswith(_norm(frases["giro"]))), None)
+        if giro is None:
+            problemas.append(f"ninguna escena empieza con la frase de giro de hoy: {frases['giro']}")
+        if _norm(frases["pregunta_final"]) not in _norm(escenas[-1]["texto"]):
+            problemas.append("la última escena no es la pregunta final de hoy")
+    # ---- cámaras: empujón en el giro, al menos un paneo/órbita, nunca dos iguales seguidas
+    if giro is not None:
+        escenas[giro]["camara"] = "empujon"
+    moviles = ("paneo_derecha", "paneo_izquierda", "orbita", "diagonal")
+    if not any(e["camara"] in moviles for e in escenas):
+        libre = next((i for i in range(1, len(escenas)) if i != giro), None)
+        if libre is not None:
+            escenas[libre]["camara"] = "paneo_derecha"
+    if not any(e["camara"] in ("acercar", "empujon") for e in escenas):
+        escenas[0]["camara"] = "acercar"
+    reemplazos = ("acercar", "paneo_derecha", "orbita", "paneo_izquierda", "diagonal", "alejar")
+    for i in range(1, len(escenas)):
+        if escenas[i]["camara"] == escenas[i - 1]["camara"]:
+            cambia = i - 1 if i == giro else i  # la del giro siempre se queda con su empujón
+            vecinas = {escenas[k]["camara"] for k in (cambia - 1, cambia + 1) if 0 <= k < len(escenas)}
+            escenas[cambia]["camara"] = next(c for c in reemplazos if c not in vecinas and c in CAMARAS)
+    # ---- movimiento: los personajes se desplazan en la mayoría de las escenas (sin contar el gancho)
+    def _se_mueve(esc):
+        return any(math.dist(ac["desde"][:2], ac["hasta"][:2]) > 0.04 for ac in esc["acciones"]
+                   if len(ac["desde"]) >= 2 and len(ac["hasta"]) >= 2)
+    resto = escenas[1:]
+    if resto and sum(_se_mueve(e) for e in resto) * 2 < len(resto):
+        problemas.append("los personajes casi no se desplazan (deben moverse en la mayoría de las escenas)")
     usados = {esc["escenario"] for esc in data["escenas"]}
     if len(usados & escs) < NUCLEO["escenarios"]["minimo"]:
         problemas.append(f"las escenas solo usan {len(usados & escs)} escenarios")
@@ -314,8 +367,12 @@ def validar_plan(data):
     if problemas:
         raise ErrorCalidad("Plan de animación rechazado: " + "; ".join(problemas))
     con_nombre = sum(1 for a in data["actores"] if a["nombre"].strip())
-    return [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios con ambiente vivo, "
-            "cámaras que no se repiten seguidas"]
+    controles = [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios con ambiente vivo, "
+                 "cámaras que no se repiten seguidas",
+                 "Movimiento: empujón en el giro, acercamiento y paneo, personajes que se desplazan"]
+    if frases:
+        controles.append(f"Frases del día: «{frases['giro']}» y «{frases['pregunta_final']}»")
+    return controles
 
 
 def generar(historial, serie, P):
@@ -324,7 +381,9 @@ def generar(historial, serie, P):
 
     usados = "\n".join(f"- {h['tema']} | {h.get('titulo', '')}" for h in historial[-400:]) or "- (ninguno)"
     client = anthropic.Anthropic()
-    data = P._pedir_json(client, prompt_historia(serie, usados), ESQUEMA_HISTORIA)
+    frases = elegir_frases(historial)
+    data = P._pedir_json(client, prompt_historia(serie, usados, frases), ESQUEMA_HISTORIA)
+    data["frases"] = frases
     controles = P.validar_guion(data)
     P.revisar_tema_nuevo(data, historial)
     controles.append("Tema nuevo: no se parece a ninguno publicado")
@@ -339,14 +398,20 @@ def generar(historial, serie, P):
 
     actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
                             for a in data["actores"])
-    personajes = _pedir_json_largo(client, prompt_personajes(actores_txt), ESQUEMA_PERSONAJES)
+    del actores_txt
+    # cada personaje se dibuja en su propia petición (6 caras por personaje ocupan mucho)
+    personajes = {"actores": []}
+    for a in data["actores"]:
+        txt = f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
+        uno = _pedir_json_largo(client, prompt_personajes(txt), ESQUEMA_PERSONAJES)
+        personajes["actores"] += [x for x in uno["actores"] if x["id"] == a["id"]][:1]
     # cada fondo se dibuja en su propia petición: con 3 o 4 fondos, una sola respuesta quedaría cortada
     escenarios = {"escenarios": []}
     for e in data["escenarios"]:
         uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS)
         escenarios["escenarios"] += [x for x in uno["escenarios"] if x["id"] == e["id"]][:1]
     data["sprites"] = preparar_sprites(personajes, escenarios, data)
-    controles.append(f"Dibujos: {len(data['actores'])} personajes x 3 expresiones + "
+    controles.append(f"Dibujos: {len(data['actores'])} personajes x {len(EXPRESIONES)} caras + "
                      f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
     data["controles"] = controles
     data["serie"] = serie
@@ -657,7 +722,7 @@ def _efecto(img, d, ef, u, t):
     elif tipo == "rayo":
         if math.sin(t * 20) > -0.2:
             d.line([(x, y - 300), (x - 60, y - 100), (x + 40, y - 80), (x - 40, y + 150)], fill=col, width=18)
-    elif tipo == "burbujas":
+    elif tipo == "chorro_burbujas":
         for k in range(8):
             yy = y - ((u * 600 + k * 70) % 600)
             xx = x + 40 * math.sin(k + t * 3)

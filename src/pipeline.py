@@ -74,7 +74,7 @@ Reglas:
 - Narración total entre __MIN__ y __MAX__ palabras, frases cortas, tono cercano y enérgico.
 - Solo datos verificables y ampliamente aceptados por la ciencia o la historia. Nada
   inventado, ni cifras dudosas, ni consejos médicos, ni política, ni personas reales vivas.
-- Divide la narración en 5 a 7 escenas.
+- Divide la narración en __EMIN__ a __EMAX__ escenas.
 - El texto lo lee una voz sintética, así que escribe para que se pronuncie perfecto:
   * TODOS los números, fechas, porcentajes y unidades con letras
     (ej.: "tres mil kilómetros", "el cincuenta por ciento", "mil novecientos sesenta y nueve").
@@ -163,11 +163,18 @@ def revisar_tema_nuevo(data, historial):
             raise ErrorCalidad(f"Tema repetido: se parece a '{h.get('titulo') or h.get('tema')}'")
 
 
-def serie_de_hoy():
-    """Elige la serie según el día y el turno (mañana / tarde, hora de Colombia)."""
+def serie_de_hoy(historial=None):
+    """Le toca a la serie que hace MÁS tiempo no sale (según el historial). Así todas salen parejo.
+    Devuelve (serie, turno): turno 0 = mañana, 1 = tarde (hora de Colombia)."""
     ahora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-5)))
     turno = 0 if ahora.hour < 14 else 1
-    return config.SERIES[(ahora.weekday() * 2 + turno) % len(config.SERIES)], turno
+    historial = historial if historial is not None else cargar_historial()
+    ultima_vez = {}
+    for i, h in enumerate(historial):
+        ultima_vez[h.get("serie")] = i
+    # nunca salida = -1 (va primero); empate → el orden del núcleo
+    serie = min(enumerate(config.SERIES), key=lambda p: (ultima_vez.get(p[1], -1), p[0]))[1]
+    return serie, turno
 
 
 def _pedir_json(client, prompt, esquema):
@@ -191,8 +198,8 @@ def validar_guion(data):
     narracion = " ".join(e["texto"] for e in escenas)
     palabras = len(narracion.split())
     problemas = []
-    if not 5 <= len(escenas) <= 7:
-        problemas.append(f"tiene {len(escenas)} escenas (deben ser 5 a 7)")
+    if not config.ESCENAS_MIN <= len(escenas) <= config.ESCENAS_MAX:
+        problemas.append(f"tiene {len(escenas)} escenas (deben ser {config.ESCENAS_MIN} a {config.ESCENAS_MAX})")
     if any(not e["texto"].strip() for e in escenas):
         problemas.append("hay escenas vacías")
     if not config.PALABRAS_MIN * 0.85 <= palabras <= config.PALABRAS_MAX * 1.15:
@@ -218,7 +225,8 @@ def generar_guion(historial, serie):
     prompt = (PROMPT.replace("__CANAL__", config.CANAL).replace("__SERIE__", serie)
               .replace("__NICHO__", config.NICHO).replace("__IDIOMA__", config.IDIOMA)
               .replace("__USADOS__", usados).replace("__MIN__", str(config.PALABRAS_MIN))
-              .replace("__MAX__", str(config.PALABRAS_MAX)))
+              .replace("__MAX__", str(config.PALABRAS_MAX))
+              .replace("__EMIN__", str(config.ESCENAS_MIN)).replace("__EMAX__", str(config.ESCENAS_MAX)))
     client = anthropic.Anthropic()
     data = _pedir_json(client, prompt, ESQUEMA_GUION)
     controles = validar_guion(data)
@@ -620,7 +628,7 @@ def ya_hecho(historial, turno):
 def main():
     OUT.mkdir(exist_ok=True)
     historial = cargar_historial()
-    serie, turno = serie_de_hoy()
+    serie, turno = serie_de_hoy(historial)
     # GitHub a veces se salta un horario: por eso hay horarios de respaldo. Si este turno ya se hizo,
     # el respaldo no hace nada. (Si lo lanzas a mano con "Run workflow", siempre se hace.)
     if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and ya_hecho(historial, turno):
@@ -662,7 +670,8 @@ def main():
         avisos.append("Portada no aceptada por YouTube (se usa el cuadro automático)")
 
     historial.append({"fecha": _hoy_colombia(), "turno": turno, "serie": serie,
-                      "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id})
+                      "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id,
+                      "frases": guion.get("frases")})
     HISTORY.write_text(json.dumps(historial, ensure_ascii=False, indent=2), encoding="utf-8")
 
     narracion = "\n".join(f"> {e['texto']}" for e in guion["escenas"]) + f"\n> {config.CIERRE}"

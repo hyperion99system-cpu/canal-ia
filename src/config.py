@@ -7,16 +7,22 @@ import yaml
 NUCLEO = yaml.safe_load((pathlib.Path(__file__).resolve().parent.parent / "nucleo.yaml")
                         .read_text(encoding="utf-8"))
 
-CANAL = NUCLEO["identidad"]["canal"]
-CIERRE = NUCLEO["identidad"]["cierre"]  # se dice SIEMPRE al final (lo agrega el programa)
-NICHO = NUCLEO["identidad"]["nicho"]
-IDIOMA = NUCLEO["identidad"]["idioma"]
-SERIES = NUCLEO["series"]  # una serie distinta en cada turno
+_ID = NUCLEO["identidad"]
+CANAL = _ID["canal"]
+# se dice SIEMPRE al final (lo agrega el programa); se arma con el canal y el lema del núcleo
+CIERRE = _ID["cierre"].format(canal=CANAL, lema=_ID["lema"])
+NICHO = _ID["nicho"]
+IDIOMA = _ID["idioma"]
+SERIES = NUCLEO["series"]  # le toca a la que hace más tiempo no sale
 BUSQUEDA_CIERRE = "brain neurons glowing"  # solo para el modo "stock"
 
-# Voz gratuita de Microsoft (edge-tts). Otras: es-CO-GonzaloNeural, es-MX-JorgeNeural, es-US-AlonsoNeural
-VOZ = "es-ES-AlvaroNeural"
+# Voz gratuita de Microsoft (edge-tts): se elige en el núcleo
+VOZ = _ID["voz"]
 VELOCIDAD_VOZ = "+0%"
+
+# Escenas por video (vienen del núcleo)
+ESCENAS_MIN = NUCLEO["formato"]["escenas_min"]
+ESCENAS_MAX = NUCLEO["formato"]["escenas_max"]
 
 # Animación: cada cuántos segundos cambia el clip de fondo y cuánto zoom se hace (0.10 = 10 %)
 SEGUNDOS_POR_CLIP = 3.0
@@ -40,7 +46,7 @@ VOLUMEN_MUSICA = 0.12
 # Categoría de YouTube: 27 = Educación, 28 = Ciencia y tecnología
 CATEGORIA = "27"
 
-HASHTAGS = "#Shorts #Neuroigma #curiosidades #sabiasque #datoscuriosos"
+HASHTAGS = _ID["hashtags"]  # vienen del núcleo
 
 # Control de calidad del video final
 DURACION_MIN = 20   # segundos
