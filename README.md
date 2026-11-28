@@ -3,7 +3,7 @@
 Todos los días a las 8:17 a. m. (hora Colombia) el sistema:
 
 1. Escribe un guion de curiosidades nuevo con IA (no repite temas).
-2. Genera la voz con IA (gratis, voz colombiana).
+2. Genera la voz con IA (gratis; la voz se elige en `nucleo.yaml`, ahora Gonzalo de Colombia).
 3. Busca clips verticales de stock (Pexels, gratis) para cada escena.
 4. Edita el short 9:16 con subtítulos animados y música.
 5. Lo sube a YouTube **programado para 4 horas después**.
@@ -24,7 +24,9 @@ youtube.com/verify (sin eso no puedes subir videos programados).
 
 ### 2. Claves de IA
 - **Anthropic** (guion): console.anthropic.com → API Keys → crea una y recarga $5.
-- **Pexels** (clips): pexels.com/api → crea una cuenta y copia tu API key.
+- **Pixabay** (clips): crea una cuenta en pixabay.com y copia tu clave en pixabay.com/api/docs/
+  y guárdala en GitHub como `PIXABAY_API_KEY`. (Pexels pausó la entrega de claves nuevas;
+  si ya tienes una de Pexels, `PEXELS_API_KEY` también sirve.)
 
 ### 3. Acceso a la API de YouTube
 1. console.cloud.google.com → crea un proyecto llamado "Canal IA".

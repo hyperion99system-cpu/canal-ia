@@ -10,7 +10,7 @@
 #      1. Identidad ........ quiénes somos y cómo hablamos
 #      2. Series ........... los 7 temas que se turnan
 #      3. Formato .......... largo, escenas y título
-#      4. Historia ......... los 6 pasos de cada guion
+#      4. Historia ......... los 6 pasos de cada guion + frases que cambian
 #      5. Texto ............ reglas para la voz
 #    PARTE B · CÓMO SE VE
 #      6. Personajes ....... nombres y caras
@@ -35,14 +35,20 @@
 identidad:
   canal: "Neuroigma"
   lema: "Tu dosis diaria de curiosidad"
-  cierre: "Esto fue Neuroigma. Tu dosis diaria de curiosidad."   # lo dice SIEMPRE el protagonista al final
-  publico: "curiosos de 10 a 40 años que ven Shorts en el celular"
+  # El cierre se arma solo con el canal y el lema. Lo dice SIEMPRE el protagonista al final.
+  cierre: "Esto fue {canal}. {lema}."
+  # 13+ porque los videos se suben como "no es para niños" (regla de YouTube para menores de 13).
+  publico: "curiosos de 13 a 40 años que ven Shorts en el celular"
   tono: "cuento animado, cercano, enérgico y con humor suave; como un amigo que te cuenta algo increíble"
-  idioma: "español neutro"
+  idioma: "español latino neutro"
+  # Voz gratuita de Microsoft. Otras latinas: es-MX-JorgeNeural (México), es-US-AlonsoNeural (EE. UU.)
+  voz: "es-CO-GonzaloNeural"          # Colombia
   nicho: "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
+  hashtags: "#Shorts #Neuroigma #curiosidades #sabiasque #datoscuriosos"
 
 # ---------------------------------------------------------------- 2. Series
-# Cada video toca una serie distinta, en este orden, y vuelve a empezar.
+# En cada video toca la serie que hace MÁS TIEMPO no sale (según el historial).
+# Así todas salen parejo. Para darle más espacio a una serie, escríbela dos veces.
 series:
   - "Tu cerebro y tu cuerpo"
   - "Misterios del espacio"
@@ -58,19 +64,20 @@ formato:
   titulo: "la pregunta: empieza con ¿ y termina con ?, máximo 70 caracteres"
   palabras_min: 120
   palabras_max: 150          # ≈ 50 a 60 segundos de voz
-  escenas_min: 5
-  escenas_max: 7
+  escenas_min: 6             # una escena por cada paso de la historia, como mínimo
+  escenas_max: 8
   ejemplos_de_pregunta:
     - "¿Por qué los calamares lanzan tinta?"
     - "¿Qué pasaría si dejaras de dormir?"
     - "¿Cómo es posible que un avión de toneladas vuele?"
 
 # ---------------------------------------------------------------- 4. Historia
-# El guion SIEMPRE sigue estos 6 pasos, en este orden (cada paso = una o más escenas).
+# El guion SIEMPRE sigue estos 6 pasos, en este orden. Cada paso tiene SU PROPIA escena
+# (o más de una); nunca dos pasos en la misma escena.
 estructura:
   - paso: "Gancho"
-    que_hace: "Hace LA PREGUNTA en voz alta y presenta al protagonista por su nombre."
-    ejemplo: "¿Por qué los calamares lanzan tinta? Te lo cuento con Mario."
+    que_hace: "Hace LA PREGUNTA en voz alta y presenta al protagonista por su nombre, con la frase de gancho que toque hoy."
+    ejemplo: "¿Por qué los calamares lanzan tinta? Vamos a averiguarlo con Mario."
   - paso: "Mundo normal"
     que_hace: "Muestra al personaje en su vida diaria, en su escenario."
     ejemplo: "Este es Mario. Todas las noches sale a cazar camarones."
@@ -81,12 +88,37 @@ estructura:
     que_hace: "Lo que le pasa al personaje ES el dato real, explicado paso a paso. Si ayuda, la cámara entra a otro escenario (dentro del cuerpo, al espacio, al pasado...)."
     ejemplo: "Mario se asusta, cambia de color y... ¡pum! suelta tinta que confunde al pez."
   - paso: "Giro"
-    que_hace: "Un dato extra todavía más sorprendente, empezando con 'Y lo más loco es que...'."
-    ejemplo: "Y lo más loco es que algunos calamares hacen manchas con su misma forma."
+    que_hace: "Un dato extra todavía más sorprendente, empezando con la frase de giro que toque hoy."
+    ejemplo: "Pero espera, todavía hay más: algunos calamares hacen manchas con su misma forma."
   - paso: "Pregunta final"
-    que_hace: "Una pregunta corta que invite a comentar."
-    ejemplo: "¿Tú sabías este truco? Cuéntamelo en los comentarios."
+    que_hace: "Una pregunta corta que invite a comentar, en la forma que toque hoy."
+    ejemplo: "¿Qué harías tú en su lugar? Te leo en los comentarios."
   # El cierre del canal NO va en el guion: lo agrega el programa (el protagonista se despide).
+
+# Frases que cambian en cada video (el programa elige una al azar, distinta a la del video anterior).
+# Así los videos no suenan "hechos en serie". Puedes agregar más.
+frases:
+  gancho:                     # {prota} = el nombre del protagonista
+    - "Te lo cuento con {prota}."
+    - "Vamos a averiguarlo con {prota}."
+    - "{prota} tiene la respuesta."
+    - "Acompaña a {prota} a descubrirlo."
+    - "Mira lo que le pasó a {prota}."
+    - "{prota} lo vivió en carne propia."
+  giro:
+    - "Y lo más loco es que"
+    - "Pero espera, todavía hay más:"
+    - "Y aquí viene lo increíble:"
+    - "Lo que casi nadie sabe es que"
+    - "Y por si fuera poco,"
+    - "Ahora, agárrate:"
+  pregunta_final:
+    - "¿Tú sabías esto? Cuéntamelo en los comentarios."
+    - "¿Qué harías tú en su lugar? Te leo en los comentarios."
+    - "¿Te sorprendió? Dime del uno al diez en los comentarios."
+    - "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
+    - "¿Conoces un dato todavía más loco? Escríbelo abajo."
+    - "¿Con quién compartirías este dato? Cuéntame en los comentarios."
 
 # ---------------------------------------------------------------- 5. Texto
 reglas_texto:
@@ -110,7 +142,14 @@ personajes:
     - "Se presenta por su nombre en el texto la primera vez que aparece (y en pantalla sale una etiqueta con su nombre)."
     - "Solo los objetos sin vida (un planeta, una roca) pueden ir sin nombre."
     - "El protagonista tiene una personalidad clara: curioso, valiente, despistado, glotón..."
-  expresiones: ["normal", "feliz", "asustado"]
+  # Las caras que se dibujan de cada personaje (el mismo dibujo, solo cambia la cara).
+  expresiones:
+    normal: "ojos abiertos, sonrisa leve"
+    feliz: "ojos cerrados en arco, gran sonrisa, mejillas rosadas"
+    asustado: "ojos muy abiertos con pupilas pequeñas, boca en O, gotas de sudor, colores un poco más pálidos"
+    triste: "cejas caídas hacia afuera, boca curva hacia abajo, una lágrima"
+    sorprendido: "ojos enormes y brillantes, cejas muy arriba, boca abierta redonda"
+    enojado: "cejas en V, ceño fruncido, boca apretada, mejillas un poco rojas"
 
 # ---------------------------------------------------------------- 7. Estilo visual
 estilo_visual:
@@ -146,8 +185,8 @@ dinamismo:
     - "Cada escena dura lo que dura su texto (de 5 a 10 segundos)."
     - "Dos escenas seguidas nunca usan la misma cámara."
     - "Al menos una escena con 'acercar' o 'empujon' y otra con un paneo o 'orbita'."
-    - "Usa 'empujon' en el momento de la revelación (el dato clave o el giro)."
-    - "Los personajes casi siempre se desplazan: 'desde' y 'hasta' distintos salvo en el gancho y el cierre."
+    - "La escena del giro SIEMPRE usa 'empujon' (es la gran revelación)."
+    - "Los personajes se desplazan en la mayoría de las escenas: 'desde' y 'hasta' distintos."
     - "Cuando cambia el escenario hay una transición rápida; entre escenas del mismo lugar, un golpe de cámara."
 
 # ---------------------------------------------------------------- 10. Cámaras
@@ -176,7 +215,17 @@ ambiente:
   estrellas_fugaces: "estrellas fugaces que cruzan (espacio o noche)"
   luciernagas: "puntitos de luz que flotan y titilan (noche, magia, dentro de una célula)"
   latidos: "todo el lugar late como un corazón (dentro del cuerpo)"
-# Además, cada escenario lleva partículas: burbujas, estrellas, polvo, nieve, chispas, hojas o ninguna.
+# Partículas: cosas pequeñitas que llenan el aire de cada escenario (una por escenario).
+particulas:
+  burbujas: "burbujas que suben por todo el lugar (bajo el agua)"
+  estrellas: "estrellitas que titilan (espacio, noche)"
+  polvo: "polvo que flota en el aire (desierto, pasado, lugares viejos)"
+  nieve: "copos de nieve que caen"
+  chispas: "chispas que suben (fuego, energía, dentro del cuerpo)"
+  hojas: "hojas que caen (bosque, otoño)"
+  ninguna: "nada"
+# OJO: las ideas de AMBIENTE y PARTÍCULAS ya están programadas. Si escribes una nueva aquí,
+# hay que programar cómo se dibuja (pídemelo); si no, simplemente no aparece.
 
 # ---------------------------------------------------------------- 12. Acciones (personajes)
 acciones:
@@ -208,7 +257,7 @@ efectos:
   explosion: "estallido"
   rayo: "rayo: energía, electricidad, idea"
   zzz: "Z z: dormir"
-  burbujas: "burbujas que suben"
+  chorro_burbujas: "un chorrito de burbujas que sale de un punto (respirar bajo el agua, hervir)"
   flechas: "flechas que se mueven: un flujo (sangre, calor, viento, agua)"
 
 
@@ -217,11 +266,15 @@ efectos:
 # #####################################################################
 
 # ---------------------------------------------------------------- 14. Calidad
+# ⚠️ SOLO INFORMATIVO: esta lista explica lo que el programa revisa. Cambiarla aquí no cambia
+# los controles (esos están programados).
 # Si algo falla, se rehace (hasta 3 veces). Si nada pasa, no se sube nada y se avisa.
 control_calidad:
-  - "Guion: escenas, largo, números con letras, título en pregunta"
+  - "Guion: de 6 a 8 escenas, largo, números con letras, título en pregunta"
   - "Tema nuevo: no se parece a ninguno publicado"
+  - "Frases del día: el gancho, el giro y la pregunta final usan la frase que tocaba"
   - "Plan de animación: personajes con nombre, 3 o más escenarios con ambiente vivo, nunca 3 escenas seguidas en el mismo lugar, cámaras que no se repiten seguidas"
+  - "Movimiento: hay 'empujon' en el giro, al menos un acercamiento y un paneo u órbita, y los personajes se desplazan en la mayoría de las escenas"
   - "Datos: una segunda IA verifica que todo sea cierto"
   - "Dibujos: todos los SVG se dibujan bien, sin vacíos ni manchas"
   - "Revisión visual: una IA mira un cuadro por escena y confirma que coincide con la voz"
