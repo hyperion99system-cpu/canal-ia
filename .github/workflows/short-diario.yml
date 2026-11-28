@@ -1,9 +1,15 @@
 name: Short diario
 
 on:
+  # GitHub a veces se salta un horario, así que cada turno tiene 2 respaldos.
+  # Si el turno ya tiene video, el respaldo no hace nada (no se repiten videos).
   schedule:
-    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5) → se publica ~12:17 p. m.
-    - cron: "17 22 * * *"   # 5:17 p. m. hora Colombia (UTC-5) → se publica ~9:17 p. m.
+    - cron: "17 13 * * *"   # MAÑANA  8:17 a. m. hora Colombia (UTC-5) → se publica ~12:17 p. m.
+    - cron: "17 14 * * *"   #   respaldo 9:17 a. m.
+    - cron: "17 15 * * *"   #   respaldo 10:17 a. m.
+    - cron: "17 22 * * *"   # TARDE   5:17 p. m. hora Colombia (UTC-5) → se publica ~9:17 p. m.
+    - cron: "17 23 * * *"   #   respaldo 6:17 p. m.
+    - cron: "17 0 * * *"    #   respaldo 7:17 p. m.
   workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
 
 permissions:
@@ -18,6 +24,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # siempre la versión más nueva del historial (para que el respaldo vea lo ya hecho)
 
       - uses: actions/setup-python@v5
         with:
@@ -30,6 +38,7 @@ jobs:
         run: pip install -q -r requirements.txt
 
       - name: Generar y programar short
+        id: short
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -51,6 +60,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Guardar historial de temas
+        if: steps.short.outputs.saltar != 'si'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -59,6 +69,7 @@ jobs:
           git push
 
       - name: Avisarte para aprobar
+        if: steps.short.outputs.saltar != 'si'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
