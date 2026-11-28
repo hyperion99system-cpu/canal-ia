@@ -3,7 +3,7 @@
 Todos los días a las 8:17 a. m. (hora Colombia) el sistema:
 
 1. Escribe un guion de curiosidades nuevo con IA (no repite temas).
-2. Genera la voz con IA (gratis; la voz se elige en `nucleo.yaml`, ahora Gonzalo de Colombia).
+2. Genera la voz con IA (gratis; la voz se elige en `nucleo.yaml`, ahora Álvaro).
 3. Busca clips verticales de stock (Pexels, gratis) para cada escena.
 4. Edita el short 9:16 con subtítulos animados y música.
 5. Lo sube a YouTube **programado para 4 horas después**.

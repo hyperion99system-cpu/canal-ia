@@ -40,9 +40,10 @@ identidad:
   # 13+ porque los videos se suben como "no es para niños" (regla de YouTube para menores de 13).
   publico: "curiosos de 13 a 40 años que ven Shorts en el celular"
   tono: "cuento animado, cercano, enérgico y con humor suave; como un amigo que te cuenta algo increíble"
-  idioma: "español latino neutro"
-  # Voz gratuita de Microsoft. Otras latinas: es-MX-JorgeNeural (México), es-US-AlonsoNeural (EE. UU.)
-  voz: "es-CO-GonzaloNeural"          # Colombia
+  idioma: "español neutro (palabras que se entiendan en todos los países)"
+  # Voz gratuita de Microsoft. Álvaro es la voz del canal (acento de España, elegida a propósito).
+  # Otras: es-CO-GonzaloNeural (Colombia), es-MX-JorgeNeural (México), es-US-AlonsoNeural (EE. UU.)
+  voz: "es-ES-AlvaroNeural"
   nicho: "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
   hashtags: "#Shorts #Neuroigma #curiosidades #sabiasque #datoscuriosos"
 
