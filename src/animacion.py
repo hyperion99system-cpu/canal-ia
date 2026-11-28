@@ -138,6 +138,8 @@ Reglas de la animación (formato vertical 9:16):
 - "desde"/"hasta": posición [x, y] relativa (0 a 1) al inicio y al final de la escena. Mantén a los
   personajes entre x 0.15-0.85 e y 0.2-0.7 (abajo van los subtítulos). Continuidad: donde termina un
   actor en una escena es donde empieza en la siguiente.
+- "girar" es SOLO para objetos que giran de verdad (planetas, ruedas, monedas...), nunca para animales
+  ni personas. Para un animal contento usa "saltar" o "quieto"; pensando, "quieto" con efecto "pregunta".
 - "tam": tamaño relativo al ancho (protagonista 0.35-0.5, secundarios 0.25-0.45, objetos 0.1-0.25).
 - "efectos": 0 a 2 por escena, que refuercen lo que pasa (nube de tinta/humo con su color, "pregunta"
   sobre alguien confundido, "exclamacion" en un susto, "corazones", "brillos", "velocidad" al huir,
@@ -467,8 +469,8 @@ def _actor(img, sprites, ac, u, t):
         y -= abs(math.sin(u * math.pi * 2)) * 220
     elif acc == "temblar":
         x += 12 * math.sin(t * 60)
-    elif acc == "girar":
-        giro = 360 * u
+    elif acc == "girar":  # solo los objetos dan la vuelta completa; los seres vivos se balancean
+        giro = 360 * u if ac.get("_rol") == "objeto" else 12 * math.sin(t * 5)
     elif acc == "crecer":
         ancho *= 0.6 + 0.6 * _suave(u)
     elif acc == "encoger":
@@ -510,8 +512,9 @@ def cuadro(guion, idx, u, t):
         if ef["tipo"] == "nube":
             img = _efecto(img, d, ef, u, t)
             d = ImageDraw.Draw(img, "RGBA")
+    roles = {a["id"]: a["rol"] for a in guion["actores"]}
     for ac in esc["acciones"]:
-        img = _actor(img, sprites, ac, u, t)
+        img = _actor(img, sprites, dict(ac, _rol=roles.get(ac["actor"])), u, t)
     d = ImageDraw.Draw(img, "RGBA")
     for ef in efectos:
         if ef["tipo"] != "nube":
