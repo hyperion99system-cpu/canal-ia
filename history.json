@@ -59,5 +59,18 @@
     "tema": "Cleopatra vivió más cerca de la llegada a la Luna que de la construcción de la Gran Pirámide",
     "titulo": "¿Cleopatra vivió más cerca de las pirámides o de nosotros?",
     "video_id": "dREHgf-1BHI"
+  },
+  {
+    "fecha": "2026-11-28",
+    "turno": 1,
+    "serie": "Tu cerebro y tu cuerpo",
+    "tema": "Piel de gallina: reflejo heredado de antepasados con pelaje",
+    "titulo": "¿Por qué se nos pone la piel de gallina?",
+    "video_id": "3CJPfFgjZD8",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Y aquí viene lo increíble:",
+      "pregunta_final": "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
+    }
   }
 ]
