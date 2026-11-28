@@ -1,0 +1,69 @@
+name: Short diario
+
+on:
+  schedule:
+    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5). Se publica ~4 h después.
+  workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: short-diario
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar ffmpeg y fuentes
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Instalar dependencias
+        run: pip install -q -r requirements.txt
+
+      - name: Generar y programar short
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python src/pipeline.py
+
+      - name: Guardar video del día
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ github.run_number }}
+          path: output/short.mp4
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Guardar historial de temas
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          git commit -m "Short $(date +%F)" || echo "Sin cambios"
+          git push
+
+      - name: Avisarte para aprobar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "🎬 Revisar short: $(cat output/titulo.txt)" --body-file output/resumen.md
+
+      - name: Avisar si falló
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log:${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
