@@ -1,23 +1,18 @@
-# ===== Configuración del canal (edita aquí) =====
+# ===== Configuración TÉCNICA del canal =====
+# Lo creativo (identidad, estructura de la historia, estilo, series...) está en nucleo.yaml.
+import pathlib
 
-CANAL = "Neuroigma"
-# Frase fija con la que termina SIEMPRE cada short (la agrega el programa, no la IA)
-CIERRE = "Esto fue Neuroigma. Tu dosis diaria de curiosidad."
-BUSQUEDA_CIERRE = "brain neurons glowing"
+import yaml
 
-NICHO = "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
+NUCLEO = yaml.safe_load((pathlib.Path(__file__).resolve().parent.parent / "nucleo.yaml")
+                        .read_text(encoding="utf-8"))
 
-# Una serie distinta en cada turno. Con 2 videos al día se usan 2 series distintas por día.
-SERIES = [
-    "Tu cerebro y tu cuerpo",
-    "Misterios del espacio",
-    "Animales increíbles",
-    "Historia que no te contaron",
-    "Mito o realidad",
-    "Tecnología y futuro",
-    "Enigmas sin resolver",
-]
-IDIOMA = "español neutro"
+CANAL = NUCLEO["identidad"]["canal"]
+CIERRE = NUCLEO["identidad"]["cierre"]  # se dice SIEMPRE al final (lo agrega el programa)
+NICHO = NUCLEO["identidad"]["nicho"]
+IDIOMA = NUCLEO["identidad"]["idioma"]
+SERIES = NUCLEO["series"]  # una serie distinta en cada turno
+BUSQUEDA_CIERRE = "brain neurons glowing"  # solo para el modo "stock"
 
 # Voz gratuita de Microsoft (edge-tts). Otras: es-CO-GonzaloNeural, es-MX-JorgeNeural, es-US-AlonsoNeural
 VOZ = "es-ES-AlvaroNeural"
@@ -32,9 +27,9 @@ SEGUNDOS_TITULO = 3.0
 # Modelo de IA para el guion (API de Anthropic)
 MODELO_GUION = "claude-sonnet-5-5"
 
-# Duración aproximada: 120-150 palabras ≈ 45-55 segundos
-PALABRAS_MIN = 120
-PALABRAS_MAX = 150
+# Largo del guion (viene del núcleo)
+PALABRAS_MIN = NUCLEO["formato"]["palabras_min"]
+PALABRAS_MAX = NUCLEO["formato"]["palabras_max"]
 
 # Horas que tienes para revisar antes de que el video se publique solo
 HORAS_PARA_APROBAR = 4

@@ -1,9 +1,11 @@
-"""Shorts animados estilo "Mario el calamar".
+"""Shorts animados de Neuroigma (estilo "Mario el calamar"), a partir del NÚCLEO (nucleo.yaml).
 
-1. La IA escribe una historia con un personaje y un plan de animación por escena.
-2. La IA dibuja los personajes (3 expresiones) y el fondo en SVG.
-3. Aquí se anima todo cuadro por cuadro (Pillow) y se pasa a ffmpeg.
-4. Control de calidad: los SVG deben verse bien y una IA revisa los cuadros clave.
+1. La IA escribe la historia siguiendo la metodología del núcleo: personajes con nombre, plan de
+   animación por escena, escenario y movimiento de cámara.
+2. La IA dibuja los personajes (3 expresiones) y cada escenario en 3 capas (lejos, medio, frente).
+3. Aquí se anima cuadro por cuadro: fondos con profundidad (parallax), cámara (paneos, zoom,
+   temblor), transiciones entre escenarios, personajes, efectos y etiquetas con nombres.
+4. Control de calidad: dibujos válidos + una IA revisa un cuadro por escena.
 """
 import base64
 import io
@@ -18,20 +20,24 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import config
 
 W, H, FPS = 1080, 1920, 24
+K = 1.3                               # las capas del fondo son 30 % más grandes que la pantalla
+CW, CH = int(W * K), int(H * K)       # 1404 x 2496 → margen para mover la cámara
+PARALLAX = {"lejos": 0.35, "medio": 0.7, "frente": 1.15}
+TRANSICION = 0.45                     # segundos de transición al cambiar de escenario
+
+NUCLEO = config.NUCLEO
+EXPRESIONES = NUCLEO["personajes"]["expresiones"]
+ACCIONES = list(NUCLEO["acciones"])
+EFECTOS = ["ninguno"] + list(NUCLEO["efectos"])
+CAMARAS = list(NUCLEO["camaras"])
+PARTICULAS = ["burbujas", "estrellas", "polvo", "nieve", "chispas", "hojas", "ninguna"]
 
 
 class ErrorCalidad(RuntimeError):
     """Algo no pasó el control de calidad: se reintenta con otro guion."""
 
 
-EXPRESIONES = ["normal", "feliz", "asustado"]
-ACCIONES = ["quieto", "nadar", "flotar", "caminar", "volar", "saltar", "temblar", "girar", "crecer",
-            "encoger", "huir", "perseguir", "saludar", "comer", "aparecer", "desaparecer"]
-EFECTOS = ["ninguno", "nube", "pregunta", "exclamacion", "corazones", "brillos", "velocidad",
-           "explosion", "rayo", "zzz", "burbujas"]
-PARTICULAS = ["burbujas", "estrellas", "polvo", "nieve", "chispas", "ninguna"]
-
-# ---------------------------------------------------------------- 1. historia + plan
+# ================================================================ 1. historia + plan
 _PUNTO = {"type": "array", "items": {"type": "number"}}
 ESQUEMA_HISTORIA = {
     "type": "object",
@@ -40,21 +46,22 @@ ESQUEMA_HISTORIA = {
         "titulo": {"type": "string"},
         "descripcion": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
-        "fondo": {
-            "type": "object",
-            "properties": {"lugar": {"type": "string"}, "particulas": {"type": "string", "enum": PARTICULAS}},
-            "required": ["lugar", "particulas"], "additionalProperties": False,
+        "escenarios": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "lugar": {"type": "string"},
+                               "particulas": {"type": "string", "enum": PARTICULAS}},
+                "required": ["id", "lugar", "particulas"], "additionalProperties": False,
+            },
         },
         "actores": {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "nombre": {"type": "string"},
-                    "que_es": {"type": "string"},
-                    "rol": {"type": "string", "enum": ["protagonista", "secundario", "objeto"]},
-                },
+                "properties": {"id": {"type": "string"}, "nombre": {"type": "string"},
+                               "que_es": {"type": "string"},
+                               "rol": {"type": "string", "enum": ["protagonista", "secundario", "objeto"]}},
                 "required": ["id", "nombre", "que_es", "rol"], "additionalProperties": False,
             },
         },
@@ -64,6 +71,8 @@ ESQUEMA_HISTORIA = {
                 "type": "object",
                 "properties": {
                     "texto": {"type": "string"},
+                    "escenario": {"type": "string"},
+                    "camara": {"type": "string", "enum": CAMARAS},
                     "acciones": {
                         "type": "array",
                         "items": {
@@ -72,9 +81,7 @@ ESQUEMA_HISTORIA = {
                                 "actor": {"type": "string"},
                                 "expresion": {"type": "string", "enum": EXPRESIONES},
                                 "accion": {"type": "string", "enum": ACCIONES},
-                                "desde": _PUNTO,
-                                "hasta": _PUNTO,
-                                "tam": {"type": "number"},
+                                "desde": _PUNTO, "hasta": _PUNTO, "tam": {"type": "number"},
                             },
                             "required": ["actor", "expresion", "accion", "desde", "hasta", "tam"],
                             "additionalProperties": False,
@@ -84,126 +91,153 @@ ESQUEMA_HISTORIA = {
                         "type": "array",
                         "items": {
                             "type": "object",
-                            "properties": {
-                                "tipo": {"type": "string", "enum": EFECTOS},
-                                "x": {"type": "number"}, "y": {"type": "number"},
-                                "color": {"type": "string"},
-                            },
+                            "properties": {"tipo": {"type": "string", "enum": EFECTOS},
+                                           "x": {"type": "number"}, "y": {"type": "number"},
+                                           "color": {"type": "string"}},
                             "required": ["tipo", "x", "y", "color"], "additionalProperties": False,
                         },
                     },
                 },
-                "required": ["texto", "acciones", "efectos"], "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["tema", "titulo", "descripcion", "tags", "fondo", "actores", "escenas"],
-    "additionalProperties": False,
-}
-
-PROMPT_HISTORIA = """Eres el guionista y director de animación de __CANAL__, un canal de YouTube Shorts
-animados de __NICHO__, narrado en __IDIOMA__. Hoy toca la serie: "__SERIE__".
-
-Crea UN short nuevo en formato PREGUNTA ("¿Por qué...?", "¿Qué pasaría si...?", "¿Cómo es posible...?")
-contado como un CUENTO ANIMADO con un personaje con nombre propio. Ejemplo del estilo:
-"¿Por qué los calamares lanzan tinta? Te lo cuento con Mario. Este es Mario, un calamar. Todas las
-noches sale a cazar camarones. Pero hoy un pez enorme lo vigila... Mario se asusta tanto que cambia de
-color... y entonces, ¡pum!, suelta una nube de tinta." Lo que le pasa al personaje es lo que pasa de
-verdad en la naturaleza, la historia o la ciencia: la historia sirve para explicar el dato real.
-
-PROHIBIDO repetir o parecerse a estos temas ya publicados:
-__USADOS__
-
-Estructura obligatoria (5 a 7 escenas):
-1. Escena 1: haz LA PREGUNTA y presenta al personaje por su nombre.
-2. Escenas del medio: la historia que responde la pregunta con datos reales, paso a paso.
-3. Penúltima escena: un dato extra todavía más sorprendente ("y lo más loco es que...").
-4. Última escena: una pregunta corta para comentar.
-NO escribas despedida ni el nombre del canal: el cierre lo agrega el programa.
-
-Reglas del texto:
-- Narración total entre __MIN__ y __MAX__ palabras, frases cortas, tono de cuento, cercano y enérgico.
-- Solo datos verificables y ampliamente aceptados. Nada inventado, ni cifras dudosas, ni consejos
-  médicos, ni política, ni personas reales vivas.
-- Lo lee una voz sintética: TODOS los números con letras, sin siglas, símbolos ni palabras en inglés,
-  sin paréntesis ni comillas. Usa comas para pausas.
-- "titulo": LA PREGUNTA, empieza con ¿ y termina con ?, máximo 70 caracteres.
-
-Reglas de la animación (formato vertical 9:16):
-- "actores": máximo 3. Uno es el protagonista. Los otros pueden ser otro animal, persona, planeta,
-  objeto... TODO personaje (protagonista y secundarios) lleva un NOMBRE PROPIO corto, simpático y fácil
-  de recordar (ej.: Mario el calamar, Bruno el pez, Luna la tortuga); preséntalo por su nombre en el
-  texto la primera vez que aparece. Solo los objetos sin vida llevan nombre "". "id" corto sin espacios.
-- En cada escena, "acciones" dice qué hace cada actor que aparece: SU MOVIMIENTO DEBE COINCIDIR CON
-  LO QUE DICE EL TEXTO de esa escena (si el texto dice que se asusta: expresion "asustado" y accion
-  "temblar"; si escapa: "huir"; si come: "comer"; etc.). Solo actores que deban verse en esa escena.
-- "desde"/"hasta": posición [x, y] relativa (0 a 1) al inicio y al final de la escena. Mantén a los
-  personajes entre x 0.15-0.85 e y 0.2-0.7 (abajo van los subtítulos). Continuidad: donde termina un
-  actor en una escena es donde empieza en la siguiente.
-- "girar" es SOLO para objetos que giran de verdad (planetas, ruedas, monedas...), nunca para animales
-  ni personas. Para un animal contento usa "saltar" o "quieto"; pensando, "quieto" con efecto "pregunta".
-- "tam": tamaño relativo al ancho (protagonista 0.35-0.5, secundarios 0.25-0.45, objetos 0.1-0.25).
-- "efectos": 0 a 2 por escena, que refuercen lo que pasa (nube de tinta/humo con su color, "pregunta"
-  sobre alguien confundido, "exclamacion" en un susto, "corazones", "brillos", "velocidad" al huir,
-  "explosion", "rayo", "zzz" al dormir, "burbujas"). "color" en hexadecimal (#rrggbb).
-- "fondo.lugar": dónde ocurre (ej.: "fondo del mar de noche", "espacio con planetas", "selva").
-"""
-
-ESQUEMA_DIBUJOS = {
-    "type": "object",
-    "properties": {
-        "fondo_svg": {"type": "string"},
-        "actores": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "svg_normal": {"type": "string"},
-                    "svg_feliz": {"type": "string"},
-                    "svg_asustado": {"type": "string"},
-                },
-                "required": ["id", "svg_normal", "svg_feliz", "svg_asustado"],
+                "required": ["texto", "escenario", "camara", "acciones", "efectos"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["fondo_svg", "actores"],
+    "required": ["tema", "titulo", "descripcion", "tags", "escenarios", "actores", "escenas"],
     "additionalProperties": False,
 }
 
-PROMPT_DIBUJOS = """Eres ilustrador de dibujos animados infantiles. Dibuja en SVG los personajes y el fondo
-de este short, en estilo caricatura plana y simpática (como un dibujo animado para niños): formas
-redondeadas, colores vivos, contorno oscuro grueso (stroke-width 6 a 10), ojos grandes y expresivos con
-brillo blanco en las pupilas.
 
-Fondo: __LUGAR__
-Actores:
-__ACTORES__
+def _lista(items):
+    return "\n".join(f"- {x}" for x in items)
 
-Reglas para cada actor (svg_normal, svg_feliz, svg_asustado):
-- viewBox="0 0 400 400", fondo TRANSPARENTE, el dibujo centrado y ocupando entre el 50 y el 90 % del cuadro.
-- De cuerpo entero, mirando hacia la DERECHA (vista de lado o tres cuartos).
-- Las tres versiones son el MISMO dibujo; solo cambia la cara: normal (ojos abiertos, sonrisa leve),
-  feliz (ojos cerrados en arco ^ ^, gran sonrisa, mejillas rosadas), asustado (ojos muy abiertos con
-  pupilas pequeñas, boca en O, gotas de sudor, colores un poco más pálidos).
-- Si el actor es un objeto sin cara, repite el mismo SVG en las tres.
-- Debe reconocerse al instante qué es (un calamar debe parecer calamar, un planeta un planeta, etc.).
-Reglas para fondo_svg:
-- viewBox="0 0 1080 1920", cubre TODO el cuadro (empieza con un rect de fondo o degradado completo).
-- Solo el escenario, SIN personajes ni texto. Detalles en los bordes y abajo; el centro más despejado.
-Reglas técnicas: SVG válido y autocontenido (sin <image>, sin enlaces externos, sin <text>, sin
-scripts, sin fuentes). Usa solo path, circle, ellipse, rect, polygon, line, g y gradientes.
+
+def _dicc(d):
+    return "\n".join(f"- \"{k}\": {v}" for k, v in d.items())
+
+
+def prompt_historia(serie, usados):
+    """Arma las instrucciones de la IA a partir del núcleo (la metodología del canal)."""
+    n = NUCLEO
+    ide, fmt = n["identidad"], n["formato"]
+    pasos = "\n".join(f"{i + 1}. {p['paso']}: {p['que_hace']} Ejemplo: \"{p['ejemplo']}\""
+                      for i, p in enumerate(n["estructura"]))
+    return f"""Eres el guionista y director de animación de {ide['canal']}, un canal de YouTube Shorts
+animados de {ide['nicho']}. Público: {ide['publico']}. Tono: {ide['tono']}. Idioma: {ide['idioma']}.
+Hoy toca la serie: "{serie}".
+
+FORMATO: {fmt['tipo']}. Ejemplos de preguntas: {", ".join(fmt['ejemplos_de_pregunta'])}.
+Lo que le pasa al personaje es lo que pasa DE VERDAD: la historia sirve para explicar el dato real.
+
+PROHIBIDO repetir o parecerse a estos temas ya publicados:
+{usados}
+
+ESTRUCTURA OBLIGATORIA ({fmt['escenas_min']} a {fmt['escenas_max']} escenas, en este orden):
+{pasos}
+NO escribas despedida ni el nombre del canal: el cierre lo agrega el programa.
+
+REGLAS DEL TEXTO:
+{_lista(n['reglas_texto'])}
+- Narración total entre {fmt['palabras_min']} y {fmt['palabras_max']} palabras.
+- "titulo": {fmt['titulo']}.
+
+PERSONAJES (máximo {n['personajes']['maximo']} en "actores"):
+{_lista(n['personajes']['reglas'])}
+- "id" corto sin espacios. "rol": protagonista, secundario u objeto.
+
+ESCENARIOS ({n['escenarios']['minimo']} a {n['escenarios']['maximo']} en "escenarios"): {n['escenarios']['regla']}
+Cada escena indica en "escenario" el id del lugar donde ocurre.
+
+CÁMARA de cada escena ("camara"):
+{_dicc(n['camaras'])}
+RITMO:
+{_lista(n['ritmo'])}
+
+ANIMACIÓN (formato vertical 9:16). En cada escena, "acciones" dice qué hace cada actor que aparece y
+SU MOVIMIENTO DEBE COINCIDIR CON LO QUE DICE EL TEXTO de esa escena. Acciones disponibles:
+{_dicc(n['acciones'])}
+- "desde"/"hasta": posición [x, y] relativa (0 a 1) al inicio y al final de la escena. Personajes entre
+  x 0.15-0.85 e y 0.25-0.65 (abajo van los subtítulos). Continuidad entre escenas del mismo escenario.
+- "tam": protagonista 0.35-0.5, secundarios 0.25-0.45, objetos 0.1-0.25 (relativo al ancho).
+EFECTOS (0 a 2 por escena, "color" en #rrggbb, x/y relativos):
+{_dicc(n['efectos'])}
 """
+
+
+ESQUEMA_PERSONAJES = {
+    "type": "object",
+    "properties": {
+        "actores": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "svg_normal": {"type": "string"},
+                               "svg_feliz": {"type": "string"}, "svg_asustado": {"type": "string"}},
+                "required": ["id", "svg_normal", "svg_feliz", "svg_asustado"], "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["actores"], "additionalProperties": False,
+}
+
+ESQUEMA_ESCENARIOS = {
+    "type": "object",
+    "properties": {
+        "escenarios": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "lejos_svg": {"type": "string"},
+                               "medio_svg": {"type": "string"}, "frente_svg": {"type": "string"}},
+                "required": ["id", "lejos_svg", "medio_svg", "frente_svg"], "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["escenarios"], "additionalProperties": False,
+}
+
+_TECNICO = ("Reglas técnicas: SVG válido y autocontenido (sin <image>, sin enlaces externos, sin <text>, sin "
+            "scripts, sin fuentes). Usa solo path, circle, ellipse, rect, polygon, line, g y gradientes.")
+
+
+def prompt_personajes(actores_txt):
+    ev = NUCLEO["estilo_visual"]
+    return f"""Eres ilustrador de dibujos animados. Estilo del canal: {ev['descripcion']}
+Dibuja en SVG a estos actores:
+{actores_txt}
+
+Para cada actor: svg_normal, svg_feliz y svg_asustado.
+- viewBox="0 0 400 400", {ev['personajes']}.
+- Las tres versiones son el MISMO dibujo; solo cambia la cara: normal (ojos abiertos, sonrisa leve),
+  feliz (ojos cerrados en arco, gran sonrisa, mejillas rosadas), asustado (ojos muy abiertos con pupilas
+  pequeñas, boca en O, gotas de sudor, colores un poco más pálidos).
+- Si el actor es un objeto sin cara, repite el mismo SVG en las tres.
+- Debe reconocerse al instante qué es.
+Prohibido: {ev['prohibido']}. {_TECNICO}"""
+
+
+def prompt_escenarios(escenarios_txt):
+    ev = NUCLEO["estilo_visual"]
+    return f"""Eres ilustrador de fondos de dibujos animados. Estilo del canal: {ev['descripcion']}
+Dibuja estos escenarios: {ev['escenarios']}.
+{escenarios_txt}
+
+Para cada escenario, 3 capas con viewBox="0 0 1400 2490" (más grandes que la pantalla, porque la cámara
+se mueve; lo importante va en el centro):
+- lejos_svg: el fondo lejano (cielo, agua profunda, espacio, pared...). Cubre TODO el cuadro (empieza
+  con un rect de fondo o degradado completo). Colores suaves para que los personajes resalten.
+- medio_svg: FONDO TRANSPARENTE. Elementos del lugar a media distancia (montañas, edificios, rocas,
+  árboles, planetas, órganos...) repartidos a lo ancho, sobre todo en la mitad de arriba y a los lados.
+  Debe cubrir como máximo la mitad del cuadro.
+- frente_svg: FONDO TRANSPARENTE. Cosas muy cercanas SOLO en el borde de abajo (último quinto) y en las
+  esquinas (plantas, piedras, hielo, tierra...). El centro debe quedar vacío.
+Sin personajes ni texto. Prohibido: {ev['prohibido']}. {_TECNICO}"""
+
 
 ESQUEMA_REVISION_VISUAL = {
     "type": "object",
-    "properties": {
-        "aprobado": {"type": "boolean"},
-        "problemas": {"type": "array", "items": {"type": "string"}},
-    },
-    "required": ["aprobado", "problemas"],
-    "additionalProperties": False,
+    "properties": {"aprobado": {"type": "boolean"}, "problemas": {"type": "array", "items": {"type": "string"}}},
+    "required": ["aprobado", "problemas"], "additionalProperties": False,
 }
 
 PROMPT_REVISION_VISUAL = """Eres el control de calidad de un canal de dibujos animados educativos.
@@ -217,7 +251,7 @@ razonable: es una caricatura sencilla, no tiene que ser perfecta. En "problemas"
 """
 
 
-def _pedir_json_largo(client, contenido, esquema, max_tokens=32000):
+def _pedir_json_largo(client, contenido, esquema, max_tokens=48000):
     """Petición larga con streaming (los SVG ocupan mucho)."""
     with client.messages.stream(
         model=config.MODELO_GUION,
@@ -233,17 +267,22 @@ def _pedir_json_largo(client, contenido, esquema, max_tokens=32000):
     return json.loads(next(b.text for b in msg.content if b.type == "text"))
 
 
-def _validar_plan(data):
+def validar_plan(data):
     ids = {a["id"] for a in data["actores"]}
+    escs = {e["id"] for e in data["escenarios"]}
     problemas = []
-    if not 1 <= len(data["actores"]) <= 3:
-        problemas.append(f"{len(data['actores'])} actores (deben ser 1 a 3)")
+    if not 1 <= len(data["actores"]) <= NUCLEO["personajes"]["maximo"]:
+        problemas.append(f"{len(data['actores'])} actores")
+    if not NUCLEO["escenarios"]["minimo"] <= len(escs) <= NUCLEO["escenarios"]["maximo"]:
+        problemas.append(f"{len(escs)} escenarios")
     if not any(a["rol"] == "protagonista" for a in data["actores"]):
         problemas.append("no hay protagonista")
     for a in data["actores"]:
         if a["rol"] != "objeto" and not a["nombre"].strip():
             problemas.append(f"el personaje {a['id']} no tiene nombre")
     for i, esc in enumerate(data["escenas"]):
+        if esc["escenario"] not in escs:
+            problemas.append(f"la escena {i + 1} usa un escenario que no existe: {esc['escenario']}")
         if not esc["acciones"]:
             problemas.append(f"la escena {i + 1} no tiene acciones")
         for ac in esc["acciones"]:
@@ -253,58 +292,56 @@ def _validar_plan(data):
                 problemas.append(f"posición mal escrita en la escena {i + 1}")
     if problemas:
         raise ErrorCalidad("Plan de animación rechazado: " + "; ".join(problemas))
+    con_nombre = sum(1 for a in data["actores"] if a["nombre"].strip())
+    return [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios, cámara en cada escena"]
 
 
 def generar(historial, serie, P):
-    """Historia + plan de animación + dibujos. Devuelve el guion completo con los sprites."""
+    """Historia + plan + dibujos. Devuelve el guion completo con los sprites."""
     import anthropic
 
     usados = "\n".join(f"- {h['tema']} | {h.get('titulo', '')}" for h in historial[-400:]) or "- (ninguno)"
-    prompt = (PROMPT_HISTORIA.replace("__CANAL__", config.CANAL).replace("__SERIE__", serie)
-              .replace("__NICHO__", config.NICHO).replace("__IDIOMA__", config.IDIOMA)
-              .replace("__USADOS__", usados).replace("__MIN__", str(config.PALABRAS_MIN))
-              .replace("__MAX__", str(config.PALABRAS_MAX)))
     client = anthropic.Anthropic()
-    data = P._pedir_json(client, prompt, ESQUEMA_HISTORIA)
+    data = P._pedir_json(client, prompt_historia(serie, usados), ESQUEMA_HISTORIA)
     controles = P.validar_guion(data)
-    _validar_plan(data)
     P.revisar_tema_nuevo(data, historial)
     controles.append("Tema nuevo: no se parece a ninguno publicado")
+    controles += validar_plan(data)
 
     if config.VERIFICAR_DATOS:
         guion_txt = data["titulo"] + "\n" + "\n".join(e["texto"] for e in data["escenas"])
         rev = P._pedir_json(client, P.REVISION.replace("__GUION__", guion_txt), P.ESQUEMA_REVISION)
         if not rev["aprobado"]:
-            raise P.ErrorCalidad("La verificación de datos encontró problemas: " + " | ".join(rev["problemas"]))
+            raise ErrorCalidad("La verificación de datos encontró problemas: " + " | ".join(rev["problemas"]))
         controles.append("Datos revisados por una segunda IA: aprobados")
 
     actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
                             for a in data["actores"])
-    dibujos = _pedir_json_largo(client, PROMPT_DIBUJOS.replace("__LUGAR__", data["fondo"]["lugar"])
-                                .replace("__ACTORES__", actores_txt), ESQUEMA_DIBUJOS)
-    data["sprites"] = preparar_sprites(dibujos, data)
-    controles.append(f"Dibujos: {len(data['actores'])} personajes x 3 expresiones + fondo, todos válidos")
+    escenarios_txt = "\n".join(f"- id \"{e['id']}\": {e['lugar']}" for e in data["escenarios"])
+    personajes = _pedir_json_largo(client, prompt_personajes(actores_txt), ESQUEMA_PERSONAJES)
+    escenarios = _pedir_json_largo(client, prompt_escenarios(escenarios_txt), ESQUEMA_ESCENARIOS)
+    data["sprites"] = preparar_sprites(personajes, escenarios, data)
+    controles.append(f"Dibujos: {len(data['actores'])} personajes x 3 expresiones + "
+                     f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
     data["controles"] = controles
     data["serie"] = serie
     data["_client"] = client
     return data
 
 
-# ---------------------------------------------------------------- 2. dibujos → imágenes
+# ================================================================ 2. dibujos → imágenes
+def resvg_png(svg, ancho, alto):
+    import resvg_py
+    return bytes(resvg_py.svg_to_bytes(svg_string=svg, width=ancho, height=alto))
+
+
 def _svg_a_imagen(svg, ancho, alto):
     if re.search(r"<\s*(script|image|foreignObject)|href\s*=\s*[\"']https?:", svg, re.I):
         raise ErrorCalidad("Un dibujo trae elementos no permitidos")
     try:
-        png = resvg_png(svg, ancho, alto)
-        return Image.open(io.BytesIO(png)).convert("RGBA")
+        return Image.open(io.BytesIO(resvg_png(svg, ancho, alto))).convert("RGBA")
     except Exception as e:  # noqa: BLE001
         raise ErrorCalidad(f"Un dibujo SVG no se pudo dibujar: {e}") from e
-
-
-def resvg_png(svg, ancho, alto):
-    import resvg_py
-    b = resvg_py.svg_to_bytes(svg_string=svg, width=ancho, height=alto)
-    return bytes(b)
 
 
 def _cobertura(img):
@@ -312,12 +349,9 @@ def _cobertura(img):
     return sum(1 for p in alfa.getdata() if p > 30) / 10000
 
 
-def preparar_sprites(dibujos, data):
-    fondo = _svg_a_imagen(dibujos["fondo_svg"], W, H)
-    if _cobertura(fondo) < 0.9:
-        raise ErrorCalidad("El fondo no cubre toda la pantalla")
-    sprites = {"__fondo__": fondo}
-    por_id = {d["id"]: d for d in dibujos["actores"]}
+def preparar_sprites(personajes, escenarios, data):
+    sprites = {}
+    por_id = {d["id"]: d for d in personajes["actores"]}
     for a in data["actores"]:
         d = por_id.get(a["id"])
         if not d:
@@ -329,10 +363,22 @@ def preparar_sprites(dibujos, data):
                 raise ErrorCalidad(f"El dibujo de {a['id']} ({expr}) está vacío o mal hecho ({cob:.0%})")
             caja = img.getbbox()
             sprites[(a["id"], expr)] = img.crop(caja) if caja else img
+    limites = {"lejos": (0.9, 1.01), "medio": (0.01, 0.8), "frente": (0.005, 0.65)}
+    por_esc = {e["id"]: e for e in escenarios["escenarios"]}
+    for e in data["escenarios"]:
+        d = por_esc.get(e["id"])
+        if not d:
+            raise ErrorCalidad(f"Falta el dibujo del escenario {e['id']}")
+        for capa, (cmin, cmax) in limites.items():
+            img = _svg_a_imagen(d[f"{capa}_svg"], CW, CH)
+            cob = _cobertura(img)
+            if not cmin <= cob <= cmax:
+                raise ErrorCalidad(f"La capa {capa} del escenario {e['id']} está mal ({cob:.0%} cubierto)")
+            sprites[("esc", e["id"], capa)] = img.convert("RGB") if capa == "lejos" else img
     return sprites
 
 
-# ---------------------------------------------------------------- 3. animación
+# ================================================================ 3. animación
 def _suave(u):
     u = max(0.0, min(1.0, u))
     return u * u * (3 - 2 * u)
@@ -348,6 +394,7 @@ def _fuente(tam):
 
 
 FUENTE = _fuente(150)
+FUENTE_NOMBRE = _fuente(58)
 _rnd = random.Random(11)
 PARTS = [(_rnd.uniform(0, W), _rnd.uniform(0, H), _rnd.uniform(4, 16), _rnd.uniform(30, 110), _rnd.uniform(0, 6))
          for _ in range(34)]
@@ -358,6 +405,49 @@ def _color(hexa, defecto=(20, 15, 30)):
     return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if m else defecto
 
 
+# ---------------------------------------------------------------- cámara
+def _camara(tipo, u, t):
+    """Devuelve (dx, dy, zoom) de la cámara. dx/dy en píxeles para la capa con parallax 1."""
+    e = _suave(u)
+    a = 130
+    dx = 14 * math.sin(t * 0.5)
+    dy = 10 * math.sin(t * 0.4)
+    z = 1.0
+    if tipo == "paneo_derecha":
+        dx = -a + 2 * a * e
+    elif tipo == "paneo_izquierda":
+        dx = a - 2 * a * e
+    elif tipo == "subir":
+        dy = a - 2 * a * e
+    elif tipo == "bajar":
+        dy = -a + 2 * a * e
+    elif tipo == "acercar":
+        z = 1.0 + 0.16 * e
+    elif tipo == "alejar":
+        z = 1.16 - 0.16 * e
+    elif tipo == "temblor":
+        fuerza = 1 - 0.6 * e
+        dx = 14 * math.sin(t * 47) * fuerza
+        dy = 11 * math.sin(t * 59) * fuerza
+    return dx, dy, z
+
+
+def _capa(img_capa, dx, dy, z, p, extra=(0, 0)):
+    """Recorta la capa según la cámara y su profundidad (parallax p)."""
+    zl = 1 + (z - 1) * p
+    cw, ch = W / zl, H / zl
+    cx = CW / 2 + dx * p + extra[0]
+    cy = CH / 2 + dy * p + extra[1]
+    cx = max(cw / 2, min(CW - cw / 2, cx))
+    cy = max(ch / 2, min(CH - ch / 2, cy))
+    caja = (int(cx - cw / 2), int(cy - ch / 2), int(cx - cw / 2) + int(cw), int(cy - ch / 2) + int(ch))
+    rec = img_capa.crop(caja)
+    if rec.size != (W, H):
+        rec = rec.resize((W, H), Image.BILINEAR)
+    return rec
+
+
+# ---------------------------------------------------------------- partículas y efectos
 def _particulas(d, tipo, t):
     for x, y, r, v, f in PARTS:
         if tipo == "burbujas":
@@ -377,10 +467,13 @@ def _particulas(d, tipo, t):
         elif tipo == "chispas":
             yy = (y - v * 1.5 * t) % H
             d.ellipse((x - 4, yy - 4, x + 4, yy + 4), fill=(255, 200, 80, 200))
+        elif tipo == "hojas":
+            yy = (y + v * 0.8 * t) % (H + 40)
+            xx = x + 60 * math.sin(t * 0.8 + f)
+            d.ellipse((xx - r, yy - r / 2, xx + r, yy + r / 2), fill=(120, 190, 80, 200))
 
 
 def _efecto(img, d, ef, u, t):
-    """Dibuja un efecto. Devuelve la imagen (algunos efectos componen capas)."""
     x, y = ef["x"] * W, ef["y"] * H
     col = _color(ef.get("color"), (255, 220, 0))
     tipo = ef["tipo"]
@@ -440,9 +533,15 @@ def _efecto(img, d, ef, u, t):
             xx = x + 40 * math.sin(k + t * 3)
             r = 10 + k * 2
             d.ellipse((xx - r, yy - r, xx + r, yy + r), outline=(230, 250, 255, 200), width=4)
+    elif tipo == "flechas":  # un flujo: tres flechas que avanzan
+        for k in range(3):
+            fx = x - 300 + ((t * 260 + k * 200) % 600)
+            d.line([(fx - 70, y), (fx + 20, y)], fill=col + (235,), width=22)
+            d.polygon([(fx + 20, y - 38), (fx + 75, y), (fx + 20, y + 38)], fill=col + (235,))
     return img
 
 
+# ---------------------------------------------------------------- personajes
 _cache = {}
 
 
@@ -458,7 +557,7 @@ def _sprite(sprites, actor, expr, ancho, espejo):
     return _cache[clave]
 
 
-def _actor(img, sprites, ac, u, t):
+def _actor(img, sprites, ac, u, t, cam):
     (x0, y0), (x1, y1) = ac["desde"][:2], ac["hasta"][:2]
     acc = ac["accion"]
     e = _suave(u) if acc not in ("huir", "perseguir") else u ** 1.6
@@ -492,6 +591,15 @@ def _actor(img, sprites, ac, u, t):
         alfa = 1 - _suave(u)
     elif acc == "quieto":
         ancho *= 1 + 0.02 * math.sin(t * 2)
+    # la cámara también afecta a los personajes (zoom y temblor), como si estuvieran en la capa media
+    dx, dy, z = cam
+    zm = 1 + (z - 1) * PARALLAX["medio"]
+    x = W / 2 + (x - W / 2) * zm
+    y = H / 2 + (y - H / 2) * zm
+    ancho *= zm
+    if abs(dx) < 20 and abs(dy) < 20:  # temblor o vaivén: se mueve con la cámara
+        x -= dx * PARALLAX["medio"]
+        y -= dy * PARALLAX["medio"]
     if ancho < 4 or alfa <= 0.02:
         return img
     espejo = x1 < x0 - 0.02  # los dibujos miran a la derecha; si va a la izquierda se voltea
@@ -506,34 +614,42 @@ def _actor(img, sprites, ac, u, t):
     return img
 
 
-FUENTE_NOMBRE = _fuente(58)
-
-
-def _etiqueta(d, nombre, x, y_pie, alfa):
-    """Etiqueta con el nombre del personaje, como en las caricaturas."""
+def _etiqueta(d, nombre, x, y_pie, alfa, y_cabeza=None):
+    """Etiqueta con el nombre del personaje, como en las caricaturas. Va debajo de los pies; si ahí
+    chocaría con los subtítulos, va encima de la cabeza."""
     txt = nombre.upper()
     caja = d.textbbox((0, 0), txt, font=FUENTE_NOMBRE)
     ancho, alto = caja[2] - caja[0] + 50, caja[3] - caja[1] + 30
     x0 = max(10, min(W - ancho - 10, x - ancho / 2))
-    y0 = min(H - 420, y_pie + 15)
+    y0 = y_pie + 15
+    if y0 + alto > H - 560 and y_cabeza is not None:
+        y0 = max(330, y_cabeza - alto - 20)
     a = int(255 * alfa)
     d.rounded_rectangle((x0 + 6, y0 + 8, x0 + ancho + 6, y0 + alto + 8), 22, fill=(0, 0, 0, int(a * 0.35)))
     d.rounded_rectangle((x0, y0, x0 + ancho, y0 + alto), 22, fill=(255, 212, 0, a), outline=(20, 20, 30, a), width=6)
     d.text((x0 + ancho / 2, y0 + alto / 2), txt, font=FUENTE_NOMBRE, fill=(20, 20, 30, a), anchor="mm")
 
 
-def cuadro(guion, idx, u, t):
+# ---------------------------------------------------------------- un cuadro
+def _componer(guion, idx, u, t):
     sprites = guion["sprites"]
-    fondo = sprites["__fondo__"]
     esc = guion["_escenas"][idx]
-    img = fondo.copy()
+    eid = esc["escenario"]
+    info = next(e for e in guion["escenarios"] if e["id"] == eid)
+    cam = _camara(esc["camara"], u, t)
+    dx, dy, z = cam
+    # fondo con profundidad: lejos → medio (vaivén suave) → frente (se mece)
+    img = _capa(sprites[("esc", eid, "lejos")], dx, dy, z, PARALLAX["lejos"]).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
-    _particulas(d, guion["fondo"]["particulas"], t)
+    _particulas(d, info["particulas"], t)
+    medio = _capa(sprites[("esc", eid, "medio")], dx, dy, z, PARALLAX["medio"], (0, 8 * math.sin(t * 0.8)))
+    img.alpha_composite(medio)
+    d = ImageDraw.Draw(img, "RGBA")
+
     efectos = [e for e in esc["efectos"] if e["tipo"] != "ninguno"]
     for ef in efectos:  # las nubes van detrás de los personajes
         if ef["tipo"] == "nube":
             img = _efecto(img, d, ef, u, t)
-            d = ImageDraw.Draw(img, "RGBA")
     roles = {a["id"]: a["rol"] for a in guion["actores"]}
     nombres = {a["id"]: a["nombre"].strip() for a in guion["actores"]}
     if "_primera" not in guion:  # escena donde aparece cada personaje por primera vez
@@ -544,29 +660,50 @@ def cuadro(guion, idx, u, t):
     etiquetas = []
     for ac in esc["acciones"]:
         ac2 = dict(ac, _rol=roles.get(ac["actor"]))
-        img = _actor(img, sprites, ac2, u, t)
+        img = _actor(img, sprites, ac2, u, t, cam)
         if nombres.get(ac["actor"]) and guion["_primera"].get(ac["actor"]) == idx and "_pos" in ac2:
             etiquetas.append((nombres[ac["actor"]], ac2["_pos"]))
+
+    frente = _capa(sprites[("esc", eid, "frente")], dx, dy, z, PARALLAX["frente"], (12 * math.sin(t * 1.1), 0))
+    img.alpha_composite(frente)
     d = ImageDraw.Draw(img, "RGBA")
-    for nombre, (x, y, alto, alfa) in etiquetas:  # nombre en pantalla al presentarlo
-        vis = min(1.0, u / 0.08, (0.75 - u) / 0.1) * alfa
-        if vis > 0.02:
-            _etiqueta(d, nombre, x, y + alto / 2, vis)
     for ef in efectos:
         if ef["tipo"] != "nube":
             img = _efecto(img, d, ef, u, t)
+    for nombre, (x, y, alto, alfa) in etiquetas:  # nombre en pantalla al presentarlo
+        vis = min(1.0, u / 0.08, (0.75 - u) / 0.1) * alfa
+        if vis > 0.02:
+            _etiqueta(d, nombre, x, y + alto / 2, vis, y_cabeza=y - alto / 2)
+    return img
+
+
+def cuadro(guion, idx, u, t, dur=None):
+    """Cuadro final: con transición si la escena cambia de escenario."""
+    img = _componer(guion, idx, u, t)
+    escs = guion["_escenas"]
+    if idx > 0 and dur and escs[idx]["escenario"] != escs[idx - 1]["escenario"]:
+        dentro = u * dur
+        if dentro < TRANSICION:  # transición: el escenario anterior se desliza y se desvanece
+            k = _suave(dentro / TRANSICION)
+            prev = _componer(guion, idx - 1, 1.0, t)
+            img = Image.blend(prev, img, k)
+            if k < 0.5:  # pequeño "flash" de cámara
+                capa = Image.new("RGBA", (W, H), (255, 255, 255, int(120 * (1 - abs(k - 0.25) * 4))))
+                img = Image.alpha_composite(img, capa)
     return img.convert("RGB")
 
 
 def _escena_cierre(guion):
     prota = next(a for a in guion["actores"] if a["rol"] == "protagonista")
-    ult = guion["escenas"][-1]["acciones"]
-    pos = next((a["hasta"] for a in ult if a["actor"] == prota["id"]), [0.5, 0.45])
-    return {"texto": config.CIERRE, "efectos": [{"tipo": "corazones", "x": 0.5, "y": 0.3, "color": "#ff5078"}],
+    ult = guion["escenas"][-1]
+    pos = next((a["hasta"] for a in ult["acciones"] if a["actor"] == prota["id"]), [0.5, 0.45])
+    return {"texto": config.CIERRE, "escenario": ult["escenario"], "camara": "acercar",
+            "efectos": [{"tipo": "corazones", "x": 0.5, "y": 0.3, "color": "#ff5078"}],
             "acciones": [{"actor": prota["id"], "expresion": "feliz", "accion": "saludar",
                           "desde": pos, "hasta": [0.5, 0.45], "tam": 0.45}]}
 
 
+# ================================================================ 4. control de calidad visual
 def revisar_visual(guion, tiempos):
     """Una IA mira un cuadro de cada escena y confirma que se ve bien y coincide con la voz."""
     hoja = Image.new("RGB", (270 * 4, 480 * 2), "white")
@@ -590,6 +727,7 @@ def revisar_visual(guion, tiempos):
     return "Revisión visual por IA: cada escena coincide con la narración"
 
 
+# ================================================================ 5. video
 def crear_video(guion, salida, P):
     """Voz + animación + subtítulos + barra. Devuelve (segundos, controles)."""
     guion["_escenas"] = guion["escenas"] + [_escena_cierre(guion)]
@@ -618,7 +756,7 @@ def crear_video(guion, salida, P):
             t = f / FPS
             idx = next((k for k, (s, dur) in enumerate(tiempos) if s <= t < s + dur), len(tiempos) - 1)
             s, dur = tiempos[idx]
-            ff.stdin.write(cuadro(guion, idx, (t - s) / dur, t).tobytes())
+            ff.stdin.write(cuadro(guion, idx, (t - s) / dur, t, dur).tobytes())
     finally:
         ff.stdin.close()
         ff.wait()
@@ -626,4 +764,5 @@ def crear_video(guion, salida, P):
         raise RuntimeError("ffmpeg falló al crear la animación")
     P.escribir_ass(trozos, guion.get("titulo", ""), P.WORK / "subs.ass", abajo=True)
     P.montar([anim], audios, salida, t0)
+    controles.append(f"Animación: {len(guion['escenarios'])} escenarios con profundidad y cámara en movimiento")
     return t0, controles
