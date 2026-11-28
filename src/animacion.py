@@ -30,7 +30,9 @@ EXPRESIONES = NUCLEO["personajes"]["expresiones"]
 ACCIONES = list(NUCLEO["acciones"])
 EFECTOS = ["ninguno"] + list(NUCLEO["efectos"])
 CAMARAS = list(NUCLEO["camaras"])
+AMBIENTES = list(NUCLEO["ambiente"])
 PARTICULAS = ["burbujas", "estrellas", "polvo", "nieve", "chispas", "hojas", "ninguna"]
+GOLPE = 0.3                           # segundos del "golpe de cámara" entre escenas del mismo lugar
 
 
 class ErrorCalidad(RuntimeError):
@@ -51,8 +53,9 @@ ESQUEMA_HISTORIA = {
             "items": {
                 "type": "object",
                 "properties": {"id": {"type": "string"}, "lugar": {"type": "string"},
-                               "particulas": {"type": "string", "enum": PARTICULAS}},
-                "required": ["id", "lugar", "particulas"], "additionalProperties": False,
+                               "particulas": {"type": "string", "enum": PARTICULAS},
+                               "ambiente": {"type": "array", "items": {"type": "string", "enum": AMBIENTES}}},
+                "required": ["id", "lugar", "particulas", "ambiente"], "additionalProperties": False,
             },
         },
         "actores": {
@@ -147,11 +150,15 @@ PERSONAJES (máximo {n['personajes']['maximo']} en "actores"):
 
 ESCENARIOS ({n['escenarios']['minimo']} a {n['escenarios']['maximo']} en "escenarios"): {n['escenarios']['regla']}
 Cada escena indica en "escenario" el id del lugar donde ocurre.
+Cada escenario lleva en "ambiente" 1 o 2 cosas que se mueven solas en el fondo (que tengan sentido en
+ese lugar):
+{_dicc(n['ambiente'])}
+
+DINAMISMO (regla de oro: nunca hay un cuadro quieto):
+{_lista(n['dinamismo']['reglas'])}
 
 CÁMARA de cada escena ("camara"):
 {_dicc(n['camaras'])}
-RITMO:
-{_lista(n['ritmo'])}
 
 ANIMACIÓN (formato vertical 9:16). En cada escena, "acciones" dice qué hace cada actor que aparece y
 SU MOVIMIENTO DEBE COINCIDIR CON LO QUE DICE EL TEXTO de esa escena. Acciones disponibles:
@@ -280,6 +287,20 @@ def validar_plan(data):
     for a in data["actores"]:
         if a["rol"] != "objeto" and not a["nombre"].strip():
             problemas.append(f"el personaje {a['id']} no tiene nombre")
+    for e in data["escenarios"]:  # ambiente vivo: si la IA lo olvidó, se pone uno que sirva en casi todo
+        e["ambiente"] = [x for x in e.get("ambiente", []) if x in AMBIENTES][:2] or ["luciernagas"]
+    previa = None  # dos escenas seguidas nunca con la misma cámara
+    for esc in data["escenas"]:
+        if esc["camara"] == previa:
+            esc["camara"] = next(c for c in ("acercar", "paneo_derecha", "orbita", "paneo_izquierda", "diagonal")
+                                 if c != previa and c in CAMARAS)
+        previa = esc["camara"]
+    usados = {esc["escenario"] for esc in data["escenas"]}
+    if len(usados & escs) < NUCLEO["escenarios"]["minimo"]:
+        problemas.append(f"las escenas solo usan {len(usados & escs)} escenarios")
+    for i in range(2, len(data["escenas"])):
+        if len({data["escenas"][k]["escenario"] for k in (i - 2, i - 1, i)}) == 1:
+            problemas.append(f"las escenas {i - 1} a {i + 1} están en el mismo escenario")
     for i, esc in enumerate(data["escenas"]):
         if esc["escenario"] not in escs:
             problemas.append(f"la escena {i + 1} usa un escenario que no existe: {esc['escenario']}")
@@ -293,7 +314,8 @@ def validar_plan(data):
     if problemas:
         raise ErrorCalidad("Plan de animación rechazado: " + "; ".join(problemas))
     con_nombre = sum(1 for a in data["actores"] if a["nombre"].strip())
-    return [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios, cámara en cada escena"]
+    return [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios con ambiente vivo, "
+            "cámaras que no se repiten seguidas"]
 
 
 def generar(historial, serie, P):
@@ -317,9 +339,12 @@ def generar(historial, serie, P):
 
     actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
                             for a in data["actores"])
-    escenarios_txt = "\n".join(f"- id \"{e['id']}\": {e['lugar']}" for e in data["escenarios"])
     personajes = _pedir_json_largo(client, prompt_personajes(actores_txt), ESQUEMA_PERSONAJES)
-    escenarios = _pedir_json_largo(client, prompt_escenarios(escenarios_txt), ESQUEMA_ESCENARIOS)
+    # cada fondo se dibuja en su propia petición: con 3 o 4 fondos, una sola respuesta quedaría cortada
+    escenarios = {"escenarios": []}
+    for e in data["escenarios"]:
+        uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS)
+        escenarios["escenarios"] += [x for x in uno["escenarios"] if x["id"] == e["id"]][:1]
     data["sprites"] = preparar_sprites(personajes, escenarios, data)
     controles.append(f"Dibujos: {len(data['actores'])} personajes x 3 expresiones + "
                      f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
@@ -407,29 +432,134 @@ def _color(hexa, defecto=(20, 15, 30)):
 
 # ---------------------------------------------------------------- cámara
 def _camara(tipo, u, t):
-    """Devuelve (dx, dy, zoom) de la cámara. dx/dy en píxeles para la capa con parallax 1."""
+    """Devuelve (dx, dy, zoom) de la cámara. dx/dy en píxeles para la capa con parallax 1.
+    Encima de cualquier movimiento la cámara siempre "respira": nunca hay un cuadro quieto."""
     e = _suave(u)
-    a = 130
-    dx = 14 * math.sin(t * 0.5)
-    dy = 10 * math.sin(t * 0.4)
-    z = 1.0
+    a = 170
+    # respiración: vaivén lento en dos ejes + zoom que va y viene (siempre activa)
+    dx = 42 * math.sin(t * 0.31)
+    dy = 30 * math.sin(t * 0.23 + 1.0)
+    z = 1.05 + 0.03 * math.sin(t * 0.45)
     if tipo == "paneo_derecha":
-        dx = -a + 2 * a * e
+        dx += -a + 2 * a * e
     elif tipo == "paneo_izquierda":
-        dx = a - 2 * a * e
+        dx += a - 2 * a * e
     elif tipo == "subir":
-        dy = a - 2 * a * e
+        dy += a - 2 * a * e
     elif tipo == "bajar":
-        dy = -a + 2 * a * e
+        dy += -a + 2 * a * e
     elif tipo == "acercar":
-        z = 1.0 + 0.16 * e
+        z += 0.2 * e
     elif tipo == "alejar":
-        z = 1.16 - 0.16 * e
+        z += 0.2 - 0.2 * e
+    elif tipo == "empujon":  # zoom rápido de golpe al principio y luego deriva lenta
+        z += 0.22 * _suave(u / 0.18) + 0.05 * e
+    elif tipo == "orbita":
+        ang = u * math.pi * 1.4 - 0.7
+        dx += 120 * math.sin(ang)
+        dy += 80 * (1 - math.cos(ang))
+        z += 0.1 * e
+    elif tipo == "diagonal":
+        dx += -a * 0.8 + 1.6 * a * e
+        dy += a * 0.6 - 1.2 * a * e
+        z += 0.1 * e
     elif tipo == "temblor":
         fuerza = 1 - 0.6 * e
-        dx = 14 * math.sin(t * 47) * fuerza
-        dy = 11 * math.sin(t * 59) * fuerza
+        dx += 16 * math.sin(t * 47) * fuerza
+        dy += 13 * math.sin(t * 59) * fuerza
+        z += 0.04
     return dx, dy, z
+
+
+# ---------------------------------------------------------------- ambiente vivo del fondo
+_ra = random.Random(23)
+AMB = {  # posiciones fijas al azar para cada tipo de ambiente (x, y, velocidad, tamaño, fase)
+    k: [(_ra.uniform(0, 1), _ra.uniform(0, 1), _ra.uniform(0.6, 1.4), _ra.uniform(0.6, 1.4), _ra.uniform(0, 6.3))
+        for _ in range(n)]
+    for k, n in {"nubes": 6, "aves": 6, "peces": 8, "rayos_de_luz": 5, "lluvia": 70,
+                 "estrellas_fugaces": 3, "luciernagas": 20}.items()
+}
+
+
+def _latido(t):
+    """0 a 1: pulso como de corazón (≈ 70 por minuto)."""
+    return max(0.0, math.sin(t * 7.3)) ** 6
+
+
+def _ambiente(img, tipos, t, dx, dy):
+    """Dibuja lo que se mueve solo en el fondo (entre la capa media y los personajes)."""
+    ox, oy = -dx * 0.5, -dy * 0.5  # se mueve con la cámara, a media profundidad
+    d = ImageDraw.Draw(img, "RGBA")
+    for tipo in tipos:
+        pts = AMB.get(tipo, [])
+        if tipo == "nubes":
+            for x, y, v, s, f in pts:
+                xx = (x * (W + 700) + 38 * v * t) % (W + 700) - 350 + ox
+                yy = 120 + y * H * 0.32 + 10 * math.sin(t * 0.5 + f) + oy
+                for cx, cy, rx, ry in ((0, 0, 150, 60), (-90, 18, 95, 45), (95, 14, 105, 50), (20, -38, 90, 52)):
+                    rx, ry = rx * s, ry * s
+                    d.ellipse((xx + cx * s - rx, yy + cy * s - ry, xx + cx * s + rx, yy + cy * s + ry),
+                              fill=(255, 255, 255, 150))
+        elif tipo == "aves":
+            for x, y, v, s, f in pts:
+                xx = (x * (W + 400) + 120 * v * t) % (W + 400) - 200 + ox
+                yy = 200 + y * H * 0.3 + 25 * math.sin(t * 1.3 + f) + oy
+                ala = 22 * s * math.sin(t * 11 * v + f)
+                k = 34 * s
+                d.line([(xx - k, yy - ala), (xx, yy), (xx + k, yy - ala)], fill=(40, 40, 60, 190),
+                       width=max(3, int(6 * s)), joint="curve")
+        elif tipo == "peces":
+            for i, (x, y, v, s, f) in enumerate(pts):
+                dirx = 1 if i % 2 else -1
+                xx = (x * (W + 400) + dirx * 90 * v * t) % (W + 400) - 200 + ox
+                yy = H * (0.18 + y * 0.55) + 18 * math.sin(t * 2 + f) + oy
+                L = 46 * s
+                col = (30, 60, 100, 110)
+                d.ellipse((xx - L, yy - L * 0.45, xx + L, yy + L * 0.45), fill=col)
+                cola = xx - dirx * L
+                d.polygon([(cola, yy), (cola - dirx * L * 0.7, yy - L * 0.5 + 6 * math.sin(t * 9 + f)),
+                           (cola - dirx * L * 0.7, yy + L * 0.5 + 6 * math.sin(t * 9 + f))], fill=col)
+        elif tipo == "rayos_de_luz":
+            capa = Image.new("RGBA", (W // 4, H // 4), (0, 0, 0, 0))
+            dc = ImageDraw.Draw(capa)
+            for x, y, v, s, f in pts:
+                cx = (x * W + ox * 0.6) / 4
+                ang = 0.25 * math.sin(t * 0.4 * v + f) + (x - 0.5) * 0.5
+                ancho = 22 * s
+                largo = H / 4 * 1.1
+                fin = cx + math.sin(ang) * largo
+                alfa = int(45 + 30 * math.sin(t * 0.9 + f))
+                dc.polygon([(cx - ancho * 0.3, -5), (cx + ancho * 0.3, -5), (fin + ancho, largo), (fin - ancho, largo)],
+                           fill=(255, 250, 215, alfa))
+            capa = capa.filter(ImageFilter.GaussianBlur(4)).resize((W, H), Image.BILINEAR)
+            img.alpha_composite(capa)
+            d = ImageDraw.Draw(img, "RGBA")
+        elif tipo == "lluvia":
+            for x, y, v, s, f in pts:
+                xx = (x * W + 160 * t) % W
+                yy = (y * H + 1500 * v * t) % (H + 100) - 50
+                d.line([(xx, yy), (xx - 10, yy + 55 * s)], fill=(200, 225, 255, 150), width=4)
+        elif tipo == "estrellas_fugaces":
+            for i, (x, y, v, s, f) in enumerate(pts):
+                periodo = 3.2 + i * 1.1
+                fase = ((t + f) % periodo) / 0.9
+                if fase < 1:
+                    x0, y0 = x * W * 0.7 + ox, 120 + y * H * 0.3 + oy
+                    hx, hy = x0 + 600 * fase, y0 + 300 * fase
+                    for k in range(8):
+                        a = int(220 * (1 - k / 8) * (1 - fase * 0.5))
+                        d.line([(hx - k * 22, hy - k * 11), (hx - (k + 1) * 22, hy - (k + 1) * 11)],
+                               fill=(255, 255, 230, a), width=max(2, 9 - k))
+                    d.ellipse((hx - 8, hy - 8, hx + 8, hy + 8), fill=(255, 255, 255, 240))
+        elif tipo == "luciernagas":
+            for x, y, v, s, f in pts:
+                xx = x * W + 70 * math.sin(t * 0.6 * v + f) + ox * 0.6
+                yy = y * H * 0.8 + 50 * math.sin(t * 0.45 * v + f * 2) + oy * 0.6
+                a = 0.5 + 0.5 * math.sin(t * 3 * v + f)
+                r = 7 * s
+                d.ellipse((xx - r * 3, yy - r * 3, xx + r * 3, yy + r * 3), fill=(255, 240, 150, int(55 * a)))
+                d.ellipse((xx - r, yy - r, xx + r, yy + r), fill=(255, 250, 200, int(230 * a)))
+    return img
 
 
 def _capa(img_capa, dx, dy, z, p, extra=(0, 0)):
@@ -631,19 +761,27 @@ def _etiqueta(d, nombre, x, y_pie, alfa, y_cabeza=None):
 
 
 # ---------------------------------------------------------------- un cuadro
-def _componer(guion, idx, u, t):
+def _componer(guion, idx, u, t, golpe=0.0):
     sprites = guion["sprites"]
     esc = guion["_escenas"][idx]
     eid = esc["escenario"]
     info = next(e for e in guion["escenarios"] if e["id"] == eid)
-    cam = _camara(esc["camara"], u, t)
-    dx, dy, z = cam
-    # fondo con profundidad: lejos → medio (vaivén suave) → frente (se mece)
-    img = _capa(sprites[("esc", eid, "lejos")], dx, dy, z, PARALLAX["lejos"]).convert("RGBA")
+    ambiente = info.get("ambiente") or []
+    dx, dy, z = _camara(esc["camara"], u, t)
+    z *= 1 + 0.07 * golpe  # golpe de cámara al empezar una escena nueva en el mismo lugar
+    lat = _latido(t) if "latidos" in ambiente else 0.0
+    z *= 1 + 0.02 * lat
+    cam = (dx, dy, z)
+    # fondo con profundidad: lejos (deriva lenta) → medio (se mece con el viento) → frente (se mece más)
+    img = _capa(sprites[("esc", eid, "lejos")], dx + 25 * math.sin(t * 0.13), dy, z, PARALLAX["lejos"]).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
     _particulas(d, info["particulas"], t)
-    medio = _capa(sprites[("esc", eid, "medio")], dx, dy, z, PARALLAX["medio"], (0, 8 * math.sin(t * 0.8)))
+    viento = (22 * math.sin(t * 0.7), 12 * math.sin(t * 0.9))
+    medio = _capa(sprites[("esc", eid, "medio")], dx, dy, z * (1 + 0.02 * lat), PARALLAX["medio"], viento)
     img.alpha_composite(medio)
+    img = _ambiente(img, [a for a in ambiente if a != "latidos"], t, dx, dy)
+    if lat > 0.01:  # el lugar late: un leve brillo rojizo con cada latido
+        img = Image.alpha_composite(img, Image.new("RGBA", (W, H), (255, 60, 80, int(34 * lat))))
     d = ImageDraw.Draw(img, "RGBA")
 
     efectos = [e for e in esc["efectos"] if e["tipo"] != "ninguno"]
@@ -664,7 +802,8 @@ def _componer(guion, idx, u, t):
         if nombres.get(ac["actor"]) and guion["_primera"].get(ac["actor"]) == idx and "_pos" in ac2:
             etiquetas.append((nombres[ac["actor"]], ac2["_pos"]))
 
-    frente = _capa(sprites[("esc", eid, "frente")], dx, dy, z, PARALLAX["frente"], (12 * math.sin(t * 1.1), 0))
+    frente = _capa(sprites[("esc", eid, "frente")], dx, dy, z, PARALLAX["frente"],
+                   (26 * math.sin(t * 1.1), 10 * math.sin(t * 1.4)))
     img.alpha_composite(frente)
     d = ImageDraw.Draw(img, "RGBA")
     for ef in efectos:
@@ -679,10 +818,12 @@ def _componer(guion, idx, u, t):
 
 def cuadro(guion, idx, u, t, dur=None):
     """Cuadro final: con transición si la escena cambia de escenario."""
-    img = _componer(guion, idx, u, t)
     escs = guion["_escenas"]
-    if idx > 0 and dur and escs[idx]["escenario"] != escs[idx - 1]["escenario"]:
-        dentro = u * dur
+    dentro = u * dur if dur else 99.0
+    mismo_lugar = idx > 0 and escs[idx]["escenario"] == escs[idx - 1]["escenario"]
+    golpe = 1 - _suave(dentro / GOLPE) if mismo_lugar and dentro < GOLPE else 0.0
+    img = _componer(guion, idx, u, t, golpe)
+    if idx > 0 and dur and not mismo_lugar:
         if dentro < TRANSICION:  # transición: el escenario anterior se desliza y se desvanece
             k = _suave(dentro / TRANSICION)
             prev = _componer(guion, idx - 1, 1.0, t)
