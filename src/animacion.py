@@ -148,7 +148,7 @@ PERSONAJES (máximo {n['personajes']['maximo']} en "actores"):
 {_lista(n['personajes']['reglas'])}
 - "id" corto sin espacios. "rol": protagonista, secundario u objeto.
 
-ESCENARIOS ({n['escenarios']['minimo']} a {n['escenarios']['maximo']} en "escenarios"): {n['escenarios']['regla']}
+ESCENARIOS (mínimo {n['escenarios']['minimo']} en "escenarios", sin máximo): {n['escenarios']['regla']}
 Cada escena indica en "escenario" el id del lugar donde ocurre.
 Cada escenario lleva en "ambiente" 1 o 2 cosas que se mueven solas en el fondo (que tengan sentido en
 ese lugar):
@@ -280,7 +280,7 @@ def validar_plan(data):
     problemas = []
     if not 1 <= len(data["actores"]) <= NUCLEO["personajes"]["maximo"]:
         problemas.append(f"{len(data['actores'])} actores")
-    if not NUCLEO["escenarios"]["minimo"] <= len(escs) <= NUCLEO["escenarios"]["maximo"]:
+    if not NUCLEO["escenarios"]["minimo"] <= len(escs) <= NUCLEO["escenarios"].get("maximo", 99):
         problemas.append(f"{len(escs)} escenarios")
     if not any(a["rol"] == "protagonista" for a in data["actores"]):
         problemas.append("no hay protagonista")

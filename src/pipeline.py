@@ -607,10 +607,28 @@ def un_intento(historial, serie, modo):
     return guion, video, segundos, controles, portada
 
 
+def _hoy_colombia():
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=-5))).date().isoformat()
+
+
+def ya_hecho(historial, turno):
+    """True si este turno de hoy ya tiene video (para que los horarios de respaldo no lo repitan)."""
+    return any(h.get("fecha") == _hoy_colombia() and h.get("turno") == turno
+               and h.get("video_id") not in (None, "subido-a-mano", "DRY_RUN") for h in historial)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     historial = cargar_historial()
     serie, turno = serie_de_hoy()
+    # GitHub a veces se salta un horario: por eso hay horarios de respaldo. Si este turno ya se hizo,
+    # el respaldo no hace nada. (Si lo lanzas a mano con "Run workflow", siempre se hace.)
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and ya_hecho(historial, turno):
+        print("Este turno ya tiene video hoy: el horario de respaldo no hace nada.")
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write("saltar=si\n")
+        return
     ultimo_error = None
     # Primero 3 intentos animados; si ninguno pasa los controles y está activado el respaldo,
     # 1 intento con clips de stock. Si nada pasa, NO se sube nada.
@@ -643,7 +661,7 @@ def main():
     else:
         avisos.append("Portada no aceptada por YouTube (se usa el cuadro automático)")
 
-    historial.append({"fecha": dt.date.today().isoformat(), "turno": turno, "serie": serie,
+    historial.append({"fecha": _hoy_colombia(), "turno": turno, "serie": serie,
                       "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id})
     HISTORY.write_text(json.dumps(historial, ensure_ascii=False, indent=2), encoding="utf-8")
 
