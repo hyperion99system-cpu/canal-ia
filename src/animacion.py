@@ -130,8 +130,10 @@ Reglas del texto:
 - "titulo": LA PREGUNTA, empieza con ¿ y termina con ?, máximo 70 caracteres.
 
 Reglas de la animación (formato vertical 9:16):
-- "actores": máximo 3. Uno es el protagonista (con nombre). Los otros pueden ser otro animal,
-  persona, planeta, objeto... (nombre puede ser "" si es un objeto). "id" corto sin espacios.
+- "actores": máximo 3. Uno es el protagonista. Los otros pueden ser otro animal, persona, planeta,
+  objeto... TODO personaje (protagonista y secundarios) lleva un NOMBRE PROPIO corto, simpático y fácil
+  de recordar (ej.: Mario el calamar, Bruno el pez, Luna la tortuga); preséntalo por su nombre en el
+  texto la primera vez que aparece. Solo los objetos sin vida llevan nombre "". "id" corto sin espacios.
 - En cada escena, "acciones" dice qué hace cada actor que aparece: SU MOVIMIENTO DEBE COINCIDIR CON
   LO QUE DICE EL TEXTO de esa escena (si el texto dice que se asusta: expresion "asustado" y accion
   "temblar"; si escapa: "huir"; si come: "comer"; etc.). Solo actores que deban verse en esa escena.
@@ -238,6 +240,9 @@ def _validar_plan(data):
         problemas.append(f"{len(data['actores'])} actores (deben ser 1 a 3)")
     if not any(a["rol"] == "protagonista" for a in data["actores"]):
         problemas.append("no hay protagonista")
+    for a in data["actores"]:
+        if a["rol"] != "objeto" and not a["nombre"].strip():
+            problemas.append(f"el personaje {a['id']} no tiene nombre")
     for i, esc in enumerate(data["escenas"]):
         if not esc["acciones"]:
             problemas.append(f"la escena {i + 1} no tiene acciones")
@@ -497,7 +502,24 @@ def _actor(img, sprites, ac, u, t):
         sp = sp.copy()
         sp.putalpha(sp.getchannel("A").point(lambda p: int(p * alfa)))
     img.alpha_composite(sp, (int(x - sp.width / 2), int(y - sp.height / 2)))
+    ac["_pos"] = (x, y, sp.height, alfa)
     return img
+
+
+FUENTE_NOMBRE = _fuente(58)
+
+
+def _etiqueta(d, nombre, x, y_pie, alfa):
+    """Etiqueta con el nombre del personaje, como en las caricaturas."""
+    txt = nombre.upper()
+    caja = d.textbbox((0, 0), txt, font=FUENTE_NOMBRE)
+    ancho, alto = caja[2] - caja[0] + 50, caja[3] - caja[1] + 30
+    x0 = max(10, min(W - ancho - 10, x - ancho / 2))
+    y0 = min(H - 420, y_pie + 15)
+    a = int(255 * alfa)
+    d.rounded_rectangle((x0 + 6, y0 + 8, x0 + ancho + 6, y0 + alto + 8), 22, fill=(0, 0, 0, int(a * 0.35)))
+    d.rounded_rectangle((x0, y0, x0 + ancho, y0 + alto), 22, fill=(255, 212, 0, a), outline=(20, 20, 30, a), width=6)
+    d.text((x0 + ancho / 2, y0 + alto / 2), txt, font=FUENTE_NOMBRE, fill=(20, 20, 30, a), anchor="mm")
 
 
 def cuadro(guion, idx, u, t):
@@ -513,9 +535,23 @@ def cuadro(guion, idx, u, t):
             img = _efecto(img, d, ef, u, t)
             d = ImageDraw.Draw(img, "RGBA")
     roles = {a["id"]: a["rol"] for a in guion["actores"]}
+    nombres = {a["id"]: a["nombre"].strip() for a in guion["actores"]}
+    if "_primera" not in guion:  # escena donde aparece cada personaje por primera vez
+        guion["_primera"] = {}
+        for k, e in enumerate(guion["_escenas"]):
+            for a in e["acciones"]:
+                guion["_primera"].setdefault(a["actor"], k)
+    etiquetas = []
     for ac in esc["acciones"]:
-        img = _actor(img, sprites, dict(ac, _rol=roles.get(ac["actor"])), u, t)
+        ac2 = dict(ac, _rol=roles.get(ac["actor"]))
+        img = _actor(img, sprites, ac2, u, t)
+        if nombres.get(ac["actor"]) and guion["_primera"].get(ac["actor"]) == idx and "_pos" in ac2:
+            etiquetas.append((nombres[ac["actor"]], ac2["_pos"]))
     d = ImageDraw.Draw(img, "RGBA")
+    for nombre, (x, y, alto, alfa) in etiquetas:  # nombre en pantalla al presentarlo
+        vis = min(1.0, u / 0.08, (0.75 - u) / 0.1) * alfa
+        if vis > 0.02:
+            _etiqueta(d, nombre, x, y + alto / 2, vis)
     for ef in efectos:
         if ef["tipo"] != "nube":
             img = _efecto(img, d, ef, u, t)
@@ -557,6 +593,7 @@ def revisar_visual(guion, tiempos):
 def crear_video(guion, salida, P):
     """Voz + animación + subtítulos + barra. Devuelve (segundos, controles)."""
     guion["_escenas"] = guion["escenas"] + [_escena_cierre(guion)]
+    guion.pop("_primera", None)
     audios, trozos, tiempos, t0 = [], [], [], 0.0
     for i, esc in enumerate(guion["_escenas"]):
         mp3 = P.WORK / f"a{i}.mp3"
