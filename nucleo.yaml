@@ -1,20 +1,58 @@
 # =====================================================================
-#  NÚCLEO BASE DE NEUROIGMA
-#  La metodología de la que parte CADA video. La IA y el programa leen
-#  todo de aquí. Para cambiar el estilo del canal, se cambia aquí.
+#  NÚCLEO DE NEUROIGMA  ·  la receta de CADA video
+# ---------------------------------------------------------------------
+#  La IA y el programa leen TODO de aquí. Si quieres cambiar algo del
+#  canal (el lema, una serie, el tono, cómo se mueve la cámara...),
+#  se cambia en este archivo y todo lo demás se ajusta solo.
+#
+#  ÍNDICE
+#    PARTE A · QUÉ CONTAMOS
+#      1. Identidad ........ quiénes somos y cómo hablamos
+#      2. Series ........... los 7 temas que se turnan
+#      3. Formato .......... largo, escenas y título
+#      4. Historia ......... los 6 pasos de cada guion
+#      5. Texto ............ reglas para la voz
+#    PARTE B · CÓMO SE VE
+#      6. Personajes ....... nombres y caras
+#      7. Estilo visual .... cómo se dibuja
+#      8. Escenarios ....... lugares en 3 capas
+#    PARTE C · CÓMO SE MUEVE  (dinamismo)
+#      9. Reglas de movimiento ... nada se queda quieto
+#     10. Cámaras .......... un movimiento por escena
+#     11. Ambiente vivo .... cosas que se mueven en el fondo
+#     12. Acciones ......... lo que hacen los personajes
+#     13. Efectos .......... signos, nubes, flechas...
+#    PARTE D · CONTROL
+#     14. Calidad .......... lo que se revisa antes de publicar
 # =====================================================================
+
+
+# #####################################################################
+#  PARTE A · QUÉ CONTAMOS
+# #####################################################################
 
 # ---------------------------------------------------------------- 1. Identidad
 identidad:
   canal: "Neuroigma"
   lema: "Tu dosis diaria de curiosidad"
-  cierre: "Esto fue Neuroigma. Tu dosis diaria de curiosidad."   # se dice SIEMPRE al final
+  cierre: "Esto fue Neuroigma. Tu dosis diaria de curiosidad."   # lo dice SIEMPRE el protagonista al final
   publico: "curiosos de 10 a 40 años que ven Shorts en el celular"
   tono: "cuento animado, cercano, enérgico y con humor suave; como un amigo que te cuenta algo increíble"
   idioma: "español neutro"
   nicho: "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
 
-# ---------------------------------------------------------------- 2. Formato
+# ---------------------------------------------------------------- 2. Series
+# Cada video toca una serie distinta, en este orden, y vuelve a empezar.
+series:
+  - "Tu cerebro y tu cuerpo"
+  - "Misterios del espacio"
+  - "Animales increíbles"
+  - "Historia que no te contaron"
+  - "Mito o realidad"
+  - "Tecnología y futuro"
+  - "Enigmas sin resolver"
+
+# ---------------------------------------------------------------- 3. Formato
 formato:
   tipo: "PREGUNTA contada como cuento animado con personajes con nombre"
   titulo: "la pregunta: empieza con ¿ y termina con ?, máximo 70 caracteres"
@@ -27,8 +65,8 @@ formato:
     - "¿Qué pasaría si dejaras de dormir?"
     - "¿Cómo es posible que un avión de toneladas vuele?"
 
-# ---------------------------------------------------------------- 3. Estructura de la historia
-# El guion SIEMPRE sigue estos pasos, en este orden (cada paso = una o más escenas).
+# ---------------------------------------------------------------- 4. Historia
+# El guion SIEMPRE sigue estos 6 pasos, en este orden (cada paso = una o más escenas).
 estructura:
   - paso: "Gancho"
     que_hace: "Hace LA PREGUNTA en voz alta y presenta al protagonista por su nombre."
@@ -48,9 +86,9 @@ estructura:
   - paso: "Pregunta final"
     que_hace: "Una pregunta corta que invite a comentar."
     ejemplo: "¿Tú sabías este truco? Cuéntamelo en los comentarios."
-  # El cierre del canal lo agrega el programa (el protagonista se despide).
+  # El cierre del canal NO va en el guion: lo agrega el programa (el protagonista se despide).
 
-# ---------------------------------------------------------------- 4. Reglas del texto
+# ---------------------------------------------------------------- 5. Texto
 reglas_texto:
   - "Solo datos verificables y ampliamente aceptados por la ciencia o la historia. Nada inventado."
   - "Nada de cifras dudosas, consejos médicos, política ni personas reales vivas."
@@ -59,7 +97,12 @@ reglas_texto:
   - "Frases cortas. Comas y puntos para marcar pausas. Onomatopeyas permitidas (¡pum!, ñam, fiu)."
   - "Nunca repetir un tema ya publicado ni hacer una variación cercana."
 
-# ---------------------------------------------------------------- 5. Personajes
+
+# #####################################################################
+#  PARTE B · CÓMO SE VE
+# #####################################################################
+
+# ---------------------------------------------------------------- 6. Personajes
 personajes:
   maximo: 3
   reglas:
@@ -69,7 +112,7 @@ personajes:
     - "El protagonista tiene una personalidad clara: curioso, valiente, despistado, glotón..."
   expresiones: ["normal", "feliz", "asustado"]
 
-# ---------------------------------------------------------------- 6. Estilo visual
+# ---------------------------------------------------------------- 7. Estilo visual
 estilo_visual:
   descripcion: >
     Dibujo animado infantil plano y simpático: formas redondeadas, colores vivos y saturados,
@@ -79,26 +122,63 @@ estilo_visual:
   escenarios: "cada escenario en 3 capas: lejos (cielo o fondo, cubre todo), medio (elementos del lugar), frente (cosas cercanas en los bordes y abajo)"
   prohibido: "texto dentro de los dibujos, imágenes externas, scripts, fuentes"
 
-# ---------------------------------------------------------------- 7. Escenarios y cámara
+# ---------------------------------------------------------------- 8. Escenarios
+# Cada video tiene MÍNIMO 3 fondos distintos (máximo 4). Así la historia viaja y nunca se ve igual.
 escenarios:
-  minimo: 1
-  maximo: 3
-  regla: "Usa 2 o 3 escenarios cuando la explicación lo pida (afuera / adentro del cuerpo / en el espacio / en el pasado)."
+  minimo: 3
+  maximo: 4
+  regla: >
+    Usa SIEMPRE de 3 a 4 escenarios distintos, y que la historia viaje entre ellos: por ejemplo
+    el lugar donde vive el personaje, un acercamiento (dentro del cuerpo, bajo tierra, en el espacio,
+    en el pasado) y un lugar final para el giro o la pregunta. Cambia de escenario como mucho cada
+    2 escenas; nunca 3 escenas seguidas en el mismo lugar.
+
+
+# #####################################################################
+#  PARTE C · CÓMO SE MUEVE  (dinamismo)
+#  Regla de oro: en ningún momento del video hay un cuadro quieto.
+# #####################################################################
+
+# ---------------------------------------------------------------- 9. Reglas de movimiento
+dinamismo:
+  reglas:
+    - "El fondo NUNCA está quieto: la cámara siempre respira y cada escenario tiene ambiente vivo."
+    - "Cada escena dura lo que dura su texto (de 5 a 10 segundos)."
+    - "Dos escenas seguidas nunca usan la misma cámara."
+    - "Al menos una escena con 'acercar' o 'empujon' y otra con un paneo o 'orbita'."
+    - "Usa 'empujon' en el momento de la revelación (el dato clave o el giro)."
+    - "Los personajes casi siempre se desplazan: 'desde' y 'hasta' distintos salvo en el gancho y el cierre."
+    - "Cuando cambia el escenario hay una transición rápida; entre escenas del mismo lugar, un golpe de cámara."
+
+# ---------------------------------------------------------------- 10. Cámaras
+# Una por escena. Encima de cualquiera, la cámara siempre "respira" (se mece y hace un zoom muy lento).
 camaras:
-  fija: "casi quieta, con un vaivén muy suave"
+  fija: "casi quieta, solo respira; para diálogos tranquilos"
   paneo_derecha: "la cámara se desliza hacia la derecha (el fondo se mueve con profundidad)"
   paneo_izquierda: "la cámara se desliza hacia la izquierda"
   acercar: "zoom lento hacia adentro: para momentos importantes o al presentar"
   alejar: "zoom hacia afuera: para mostrar el lugar completo"
-  temblor: "la cámara tiembla: sustos, golpes, explosiones"
+  empujon: "zoom rápido de golpe hacia adentro: revelaciones y '¡pum!'"
+  orbita: "la cámara gira alrededor en un círculo suave, con un poco de zoom: para explicar"
+  diagonal: "se desliza en diagonal hacia arriba y acercándose: para avanzar o descubrir"
   subir: "la cámara sube (hacia el cielo o la superficie)"
   bajar: "la cámara baja (hacia el fondo o adentro)"
-ritmo:
-  - "Cada escena dura lo que dura su texto (de 5 a 10 segundos)."
-  - "Cuando cambia el escenario hay una transición rápida."
-  - "Al menos una escena con 'acercar' y otra con movimiento de cámara; no todas iguales."
+  temblor: "la cámara tiembla: sustos, golpes, explosiones"
 
-# ---------------------------------------------------------------- 8. Acciones y efectos disponibles
+# ---------------------------------------------------------------- 11. Ambiente vivo
+# Cosas que se mueven solas en el fondo de cada escenario (1 o 2 por escenario).
+ambiente:
+  nubes: "nubes que cruzan el cielo despacio"
+  aves: "pajaritos que vuelan a lo lejos"
+  peces: "pececitos que nadan a lo lejos"
+  rayos_de_luz: "rayos de sol o de luz que se mecen (bajo el agua, en un bosque, en una ventana)"
+  lluvia: "lluvia que cae"
+  estrellas_fugaces: "estrellas fugaces que cruzan (espacio o noche)"
+  luciernagas: "puntitos de luz que flotan y titilan (noche, magia, dentro de una célula)"
+  latidos: "todo el lugar late como un corazón (dentro del cuerpo)"
+# Además, cada escenario lleva partículas: burbujas, estrellas, polvo, nieve, chispas, hojas o ninguna.
+
+# ---------------------------------------------------------------- 12. Acciones (personajes)
 acciones:
   quieto: "respira suavemente"
   nadar: "nada ondulando"
@@ -116,6 +196,8 @@ acciones:
   comer: "mastica feliz"
   aparecer: "aparece creciendo desde cero"
   desaparecer: "se desvanece"
+
+# ---------------------------------------------------------------- 13. Efectos
 efectos:
   nube: "nube de tinta, humo o polvo del color indicado"
   pregunta: "signo ? sobre alguien confundido"
@@ -129,22 +211,17 @@ efectos:
   burbujas: "burbujas que suben"
   flechas: "flechas que se mueven: un flujo (sangre, calor, viento, agua)"
 
-# ---------------------------------------------------------------- 9. Series (una por turno)
-series:
-  - "Tu cerebro y tu cuerpo"
-  - "Misterios del espacio"
-  - "Animales increíbles"
-  - "Historia que no te contaron"
-  - "Mito o realidad"
-  - "Tecnología y futuro"
-  - "Enigmas sin resolver"
 
-# ---------------------------------------------------------------- 10. Control de calidad
+# #####################################################################
+#  PARTE D · CONTROL
+# #####################################################################
+
+# ---------------------------------------------------------------- 14. Calidad
 # Si algo falla, se rehace (hasta 3 veces). Si nada pasa, no se sube nada y se avisa.
 control_calidad:
   - "Guion: escenas, largo, números con letras, título en pregunta"
   - "Tema nuevo: no se parece a ninguno publicado"
-  - "Plan de animación: personajes con nombre, actores y escenarios que existen"
+  - "Plan de animación: personajes con nombre, de 3 a 4 escenarios con ambiente vivo, nunca 3 escenas seguidas en el mismo lugar, cámaras que no se repiten seguidas"
   - "Datos: una segunda IA verifica que todo sea cierto"
   - "Dibujos: todos los SVG se dibujan bien, sin vacíos ni manchas"
   - "Revisión visual: una IA mira un cuadro por escena y confirma que coincide con la voz"
