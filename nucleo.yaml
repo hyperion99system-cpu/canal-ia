@@ -1,0 +1,151 @@
+# =====================================================================
+#  NÚCLEO BASE DE NEUROIGMA
+#  La metodología de la que parte CADA video. La IA y el programa leen
+#  todo de aquí. Para cambiar el estilo del canal, se cambia aquí.
+# =====================================================================
+
+# ---------------------------------------------------------------- 1. Identidad
+identidad:
+  canal: "Neuroigma"
+  lema: "Tu dosis diaria de curiosidad"
+  cierre: "Esto fue Neuroigma. Tu dosis diaria de curiosidad."   # se dice SIEMPRE al final
+  publico: "curiosos de 10 a 40 años que ven Shorts en el celular"
+  tono: "cuento animado, cercano, enérgico y con humor suave; como un amigo que te cuenta algo increíble"
+  idioma: "español neutro"
+  nicho: "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
+
+# ---------------------------------------------------------------- 2. Formato
+formato:
+  tipo: "PREGUNTA contada como cuento animado con personajes con nombre"
+  titulo: "la pregunta: empieza con ¿ y termina con ?, máximo 70 caracteres"
+  palabras_min: 120
+  palabras_max: 150          # ≈ 50 a 60 segundos de voz
+  escenas_min: 5
+  escenas_max: 7
+  ejemplos_de_pregunta:
+    - "¿Por qué los calamares lanzan tinta?"
+    - "¿Qué pasaría si dejaras de dormir?"
+    - "¿Cómo es posible que un avión de toneladas vuele?"
+
+# ---------------------------------------------------------------- 3. Estructura de la historia
+# El guion SIEMPRE sigue estos pasos, en este orden (cada paso = una o más escenas).
+estructura:
+  - paso: "Gancho"
+    que_hace: "Hace LA PREGUNTA en voz alta y presenta al protagonista por su nombre."
+    ejemplo: "¿Por qué los calamares lanzan tinta? Te lo cuento con Mario."
+  - paso: "Mundo normal"
+    que_hace: "Muestra al personaje en su vida diaria, en su escenario."
+    ejemplo: "Este es Mario. Todas las noches sale a cazar camarones."
+  - paso: "Problema"
+    que_hace: "Aparece el conflicto o la situación que despierta la pregunta."
+    ejemplo: "Pero hoy un pez enorme lo vigila desde la oscuridad."
+  - paso: "Explicación"
+    que_hace: "Lo que le pasa al personaje ES el dato real, explicado paso a paso. Si ayuda, la cámara entra a otro escenario (dentro del cuerpo, al espacio, al pasado...)."
+    ejemplo: "Mario se asusta, cambia de color y... ¡pum! suelta tinta que confunde al pez."
+  - paso: "Giro"
+    que_hace: "Un dato extra todavía más sorprendente, empezando con 'Y lo más loco es que...'."
+    ejemplo: "Y lo más loco es que algunos calamares hacen manchas con su misma forma."
+  - paso: "Pregunta final"
+    que_hace: "Una pregunta corta que invite a comentar."
+    ejemplo: "¿Tú sabías este truco? Cuéntamelo en los comentarios."
+  # El cierre del canal lo agrega el programa (el protagonista se despide).
+
+# ---------------------------------------------------------------- 4. Reglas del texto
+reglas_texto:
+  - "Solo datos verificables y ampliamente aceptados por la ciencia o la historia. Nada inventado."
+  - "Nada de cifras dudosas, consejos médicos, política ni personas reales vivas."
+  - "Lo lee una voz sintética: TODOS los números, fechas y unidades con letras."
+  - "Sin siglas, símbolos, paréntesis, comillas ni palabras en inglés."
+  - "Frases cortas. Comas y puntos para marcar pausas. Onomatopeyas permitidas (¡pum!, ñam, fiu)."
+  - "Nunca repetir un tema ya publicado ni hacer una variación cercana."
+
+# ---------------------------------------------------------------- 5. Personajes
+personajes:
+  maximo: 3
+  reglas:
+    - "Todo personaje vivo lleva un NOMBRE PROPIO corto y simpático (Mario el calamar, Bruno el pez, Luna la tortuga)."
+    - "Se presenta por su nombre en el texto la primera vez que aparece (y en pantalla sale una etiqueta con su nombre)."
+    - "Solo los objetos sin vida (un planeta, una roca) pueden ir sin nombre."
+    - "El protagonista tiene una personalidad clara: curioso, valiente, despistado, glotón..."
+  expresiones: ["normal", "feliz", "asustado"]
+
+# ---------------------------------------------------------------- 6. Estilo visual
+estilo_visual:
+  descripcion: >
+    Dibujo animado infantil plano y simpático: formas redondeadas, colores vivos y saturados,
+    contorno oscuro grueso (stroke-width 6 a 10), ojos grandes y expresivos con brillo blanco.
+    Sombras simples con un tono más oscuro del mismo color. Nada realista ni tenebroso.
+  personajes: "de cuerpo entero, mirando a la DERECHA, centrados, ocupando 50 a 90 % del cuadro, fondo transparente"
+  escenarios: "cada escenario en 3 capas: lejos (cielo o fondo, cubre todo), medio (elementos del lugar), frente (cosas cercanas en los bordes y abajo)"
+  prohibido: "texto dentro de los dibujos, imágenes externas, scripts, fuentes"
+
+# ---------------------------------------------------------------- 7. Escenarios y cámara
+escenarios:
+  minimo: 1
+  maximo: 3
+  regla: "Usa 2 o 3 escenarios cuando la explicación lo pida (afuera / adentro del cuerpo / en el espacio / en el pasado)."
+camaras:
+  fija: "casi quieta, con un vaivén muy suave"
+  paneo_derecha: "la cámara se desliza hacia la derecha (el fondo se mueve con profundidad)"
+  paneo_izquierda: "la cámara se desliza hacia la izquierda"
+  acercar: "zoom lento hacia adentro: para momentos importantes o al presentar"
+  alejar: "zoom hacia afuera: para mostrar el lugar completo"
+  temblor: "la cámara tiembla: sustos, golpes, explosiones"
+  subir: "la cámara sube (hacia el cielo o la superficie)"
+  bajar: "la cámara baja (hacia el fondo o adentro)"
+ritmo:
+  - "Cada escena dura lo que dura su texto (de 5 a 10 segundos)."
+  - "Cuando cambia el escenario hay una transición rápida."
+  - "Al menos una escena con 'acercar' y otra con movimiento de cámara; no todas iguales."
+
+# ---------------------------------------------------------------- 8. Acciones y efectos disponibles
+acciones:
+  quieto: "respira suavemente"
+  nadar: "nada ondulando"
+  flotar: "flota subiendo y bajando"
+  caminar: "camina rebotando"
+  volar: "vuela ondulando"
+  saltar: "salta de alegría"
+  temblar: "tiembla de miedo o frío"
+  girar: "SOLO objetos (planetas, ruedas): da la vuelta completa"
+  crecer: "se hace más grande"
+  encoger: "se hace más pequeño"
+  huir: "escapa rápido"
+  perseguir: "persigue rápido"
+  saludar: "se balancea saludando"
+  comer: "mastica feliz"
+  aparecer: "aparece creciendo desde cero"
+  desaparecer: "se desvanece"
+efectos:
+  nube: "nube de tinta, humo o polvo del color indicado"
+  pregunta: "signo ? sobre alguien confundido"
+  exclamacion: "signo ! en un susto o descubrimiento"
+  corazones: "corazones que suben: amor, alegría"
+  brillos: "destellos: algo mágico o importante"
+  velocidad: "líneas de velocidad"
+  explosion: "estallido"
+  rayo: "rayo: energía, electricidad, idea"
+  zzz: "Z z: dormir"
+  burbujas: "burbujas que suben"
+  flechas: "flechas que se mueven: un flujo (sangre, calor, viento, agua)"
+
+# ---------------------------------------------------------------- 9. Series (una por turno)
+series:
+  - "Tu cerebro y tu cuerpo"
+  - "Misterios del espacio"
+  - "Animales increíbles"
+  - "Historia que no te contaron"
+  - "Mito o realidad"
+  - "Tecnología y futuro"
+  - "Enigmas sin resolver"
+
+# ---------------------------------------------------------------- 10. Control de calidad
+# Si algo falla, se rehace (hasta 3 veces). Si nada pasa, no se sube nada y se avisa.
+control_calidad:
+  - "Guion: escenas, largo, números con letras, título en pregunta"
+  - "Tema nuevo: no se parece a ninguno publicado"
+  - "Plan de animación: personajes con nombre, actores y escenarios que existen"
+  - "Datos: una segunda IA verifica que todo sea cierto"
+  - "Dibujos: todos los SVG se dibujan bien, sin vacíos ni manchas"
+  - "Revisión visual: una IA mira un cuadro por escena y confirma que coincide con la voz"
+  - "Video: vertical 1080x1920, duración, con voz y sin silencios"
