@@ -2,7 +2,8 @@ name: Short diario
 
 on:
   schedule:
-    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5). Se publica ~4 h después.
+    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5) → se publica ~12:17 p. m.
+    - cron: "17 22 * * *"   # 5:17 p. m. hora Colombia (UTC-5) → se publica ~9:17 p. m.
   workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
 
 permissions:
@@ -43,7 +44,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: short-${{ github.run_number }}
-          path: output/short.mp4
+          path: |
+            output/short.mp4
+            output/portada.jpg
           retention-days: 7
           if-no-files-found: ignore
 
@@ -66,4 +69,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create --title "❌ Falló el short de hoy" --body "Revisa el log:${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue create --title "❌ Falló un short de hoy (no se subió nada)" --body "Ningún intento pasó el control de calidad o hubo un error. Revisa el log:${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
