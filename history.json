@@ -72,5 +72,18 @@
       "giro": "Y aquí viene lo increíble:",
       "pregunta_final": "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
     }
+  },
+  {
+    "fecha": "2026-11-29",
+    "turno": 0,
+    "serie": "Misterios del espacio",
+    "tema": "Por qué la Luna siempre muestra la misma cara por acoplamiento de marea",
+    "titulo": "¿Por qué la Luna siempre nos muestra la misma cara?",
+    "video_id": "kVBrZ0Xco3c",
+    "frases": {
+      "gancho": "{prota} lo vivió en carne propia.",
+      "giro": "Lo que casi nadie sabe es que",
+      "pregunta_final": "¿Conoces un dato todavía más loco? Escríbelo abajo."
+    }
   }
 ]
