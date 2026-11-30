@@ -94,5 +94,18 @@
     "titulo": "¿Por qué el cielo es azul y no verde o violeta?",
     "video_id": "V0-9lwWGdYQ",
     "frases": null
+  },
+  {
+    "fecha": "2026-11-30",
+    "turno": 0,
+    "serie": "Tecnología y futuro",
+    "tema": "Cómo sabe un celular dónde está gracias a los satélites",
+    "titulo": "¿Cómo sabe tu celular dónde estás, incluso en medio de la nada?",
+    "video_id": "qS4JbPBPVvg",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Y por si fuera poco,",
+      "pregunta_final": "¿Qué harías tú en su lugar? Te leo en los comentarios."
+    }
   }
 ]
