@@ -120,5 +120,18 @@
       "giro": "Lo que casi nadie sabe es que",
       "pregunta_final": "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
     }
+  },
+  {
+    "fecha": "2026-12-01",
+    "turno": 0,
+    "serie": "Animales increíbles",
+    "tema": "Las abejas comunican dónde hay flores con un baile",
+    "titulo": "¿Cómo le dice una abeja a otra dónde hay flores?",
+    "video_id": "lP-f5lj7RMk",
+    "frases": {
+      "gancho": "{prota} tiene la respuesta.",
+      "giro": "Y lo más loco es que",
+      "pregunta_final": "¿Te sorprendió? Dime del uno al diez en los comentarios."
+    }
   }
 ]
