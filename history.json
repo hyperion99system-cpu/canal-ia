@@ -107,5 +107,18 @@
       "giro": "Y por si fuera poco,",
       "pregunta_final": "¿Qué harías tú en su lugar? Te leo en los comentarios."
     }
+  },
+  {
+    "fecha": "2026-11-30",
+    "turno": 1,
+    "serie": "Enigmas sin resolver",
+    "tema": "Por qué bostezamos: un enigma que la ciencia aún no resuelve del todo",
+    "titulo": "¿Por qué bostezamos si nadie sabe del todo para qué?",
+    "video_id": "W8IcsKVDinI",
+    "frases": {
+      "gancho": "Acompaña a {prota} a descubrirlo.",
+      "giro": "Lo que casi nadie sabe es que",
+      "pregunta_final": "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
+    }
   }
 ]
