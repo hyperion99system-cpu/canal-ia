@@ -803,7 +803,8 @@ def verificar_video(video):
 def crear_portada(guion, salida):
     """Portada: un cuadro del primer clip con la pregunta en letras grandes."""
     base = WORK / "portada_base.png"
-    fuente = WORK / "anim.mp4" if (WORK / "anim.mp4").exists() else WORK / "e0_0.mp4"
+    # el primer video que exista: animación 2D, animación 3D o primer clip de stock
+    fuente = next((WORK / n for n in ("anim.mp4", "anim3d.mp4", "e0_0.mp4") if (WORK / n).exists()), WORK / "e0_0.mp4")
     run(["ffmpeg", "-y", "-ss", "1", "-i", str(fuente), "-frames:v", "1", str(base)])
     pregunta = _limpiar(guion["titulo"])
     ass = WORK / "portada.ass"
