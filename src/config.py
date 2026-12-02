@@ -40,8 +40,9 @@ PALABRAS_MAX = NUCLEO["formato"]["palabras_max"]
 # Horas que tienes para revisar antes de que el video se publique solo
 HORAS_PARA_APROBAR = 4
 
-# Volumen de la música de fondo (0.0 a 1.0). Pon mp3 libres de derechos en /music
-VOLUMEN_MUSICA = 0.12
+# Volumen de la música de fondo (0.0 a 1.0); viene del núcleo. Baja sola cuando habla la voz.
+# Pon mp3 libres de derechos en music/chill y music/tension (la IA elige el ánimo de cada video)
+VOLUMEN_MUSICA = NUCLEO["sonido"]["volumen_musica"]
 
 # Categoría de YouTube: 27 = Educación, 28 = Ciencia y tecnología
 CATEGORIA = "27"
@@ -54,6 +55,8 @@ DURACION_MAX = 75   # segundos
 VOLUMEN_MIN_DB = -35  # si la voz está más baja que esto, se considera "silencio"
 # Revisión de datos con una segunda IA antes de crear el video (True/False)
 VERIFICAR_DATOS = True
+# Investigación en internet antes de escribir: máximo de búsquedas por video (cada una cuesta 0,01 $)
+MAX_BUSQUEDAS = 8
 
 # Estilo de los videos: "animado" (personajes dibujados por IA, estilo Mario el calamar)
 # o "stock" (clips de video de Pixabay)
@@ -62,6 +65,9 @@ MODO = "animado"
 REVISION_VISUAL = True
 # Si la animación falla 3 veces, hacer ese día un video con clips de stock en vez de no subir nada
 RESPALDO_STOCK = True
+
+# Palabras que se ven a la vez en los subtítulos (2 = estilo rápido, la que suena en amarillo)
+PALABRAS_POR_SUBTITULO = 2
 
 # Fuente de subtítulos (instalada en el servidor de GitHub)
 FUENTE = "DejaVu Sans"
