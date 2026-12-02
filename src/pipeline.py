@@ -27,6 +27,8 @@ OUT = ROOT / "output"
 WORK = OUT / "work"
 HISTORY = ROOT / "history.json"
 MUSIC_DIR = ROOT / "music"
+SFX_DIR = ROOT / "sfx"
+AUDIO_EXT = (".mp3", ".wav", ".m4a", ".ogg")
 W, H, FPS = 1080, 1920, 30
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 
@@ -63,7 +65,8 @@ Temas ya publicados (NO repetir ni hacer variaciones cercanas):
 __USADOS__
 
 Estructura obligatoria:
-1. Escena 1: empieza haciendo LA PREGUNTA en voz alta (gancho de máximo 12 palabras).
+1. Escena 1: arranca con una exclamación corta (¡pum!, ¡crack!) y LA PREGUNTA en voz alta (máximo 12 palabras).
+   Cada escena es corta: una frase de máximo 12 palabras.
 2. Escenas del medio: la respuesta explicada con datos concretos, paso a paso, como si se
    lo contaras a un amigo curioso.
 3. Penúltima escena: un dato extra todavía más sorprendente ("y lo más loco es que...").
@@ -73,7 +76,8 @@ NO escribas despedida ni el nombre del canal: el cierre lo agrega el programa.
 Reglas:
 - Narración total entre __MIN__ y __MAX__ palabras, frases cortas, tono cercano y enérgico.
 - Solo datos verificables y ampliamente aceptados por la ciencia o la historia. Nada
-  inventado, ni cifras dudosas, ni consejos médicos, ni política, ni personas reales vivas.
+  inventado, ni cifras dudosas, ni consejos médicos, ni política, ni acusaciones contra personas
+  reales vivas. Usa SOLO los datos de la investigación verificada que va al final de la lista de temas.
 - Divide la narración en __EMIN__ a __EMAX__ escenas.
 - El texto lo lee una voz sintética, así que escribe para que se pronuncie perfecto:
   * TODOS los números, fechas, porcentajes y unidades con letras
@@ -130,15 +134,146 @@ ESQUEMA_REVISION = {
 REVISION = """Eres un verificador de datos muy estricto para un canal educativo de YouTube.
 Revisa este guion y responde si TODOS los datos son correctos y ampliamente aceptados.
 Marca aprobado=false si hay: datos falsos o dudosos, cifras inventadas o exageradas,
-mitos presentados como verdad, consejos médicos, política o personas reales vivas.
+mitos presentados como verdad, consejos médicos, política, o acusaciones o burlas contra una
+persona real viva. (Contar hechos históricos documentados de empresas o personajes públicos SÍ
+está permitido.) Las analogías, chistes y diálogos de los personajes animados son recursos para
+explicar, no datos: no cuentan como error mientras no cambien el dato real.
 Errores de estilo NO cuentan; solo la veracidad. En "problemas" explica cada error en una frase.
-
+__INVESTIGACION__
 Guion:
 __GUION__
 """
 
 
-from animacion import ErrorCalidad  # noqa: E402  (misma clase en los dos módulos)
+# ---------------------------------------------------------------- 0. investigación (fase 1 del video)
+# Antes de escribir, la IA busca la historia en internet y comprueba cada dato en varias fuentes.
+PROMPT_INVESTIGACION = """Eres el investigador de __CANAL__, un canal de YouTube Shorts de __NICHO__.
+__PEDIDO__
+
+Busca en internet y comprueba la historia antes de dar nada por bueno:
+- Cada dato tiene que aparecer en AL MENOS DOS fuentes independientes (sitios web distintos) y fiables:
+  enciclopedias, universidades, museos, agencias científicas, organismos oficiales o medios serios.
+- Descarta lo que solo aparezca en una fuente o en páginas de curiosidades sin respaldo.
+- Busca el detalle concreto que hace la historia increíble (la paradoja, el giro, la consecuencia).
+- Nada de consejos médicos, política ni acusaciones contra personas reales vivas.
+
+Temas ya publicados (PROHIBIDO repetirlos o hacer variaciones cercanas):
+__USADOS__
+
+Termina con tus notas: el tema, la historia en 4 a 6 frases, y entre 4 y 8 datos, cada uno con las
+direcciones web exactas (URL completas) de las fuentes donde lo comprobaste."""
+
+PROMPT_ORDENAR = """Pasa estas notas de investigación a JSON. Copia las URL tal cual aparecen; no inventes
+ninguna. Si un dato no tiene al menos dos URL de sitios distintos, déjalo fuera.
+
+Notas:
+__NOTAS__"""
+
+ESQUEMA_INVESTIGACION = {
+    "type": "object",
+    "properties": {
+        "tema": {"type": "string"},
+        "resumen": {"type": "string"},
+        "datos": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"dato": {"type": "string"},
+                           "fuentes": {"type": "array", "items": {"type": "string"}}},
+            "required": ["dato", "fuentes"], "additionalProperties": False}},
+    },
+    "required": ["tema", "resumen", "datos"],
+    "additionalProperties": False,
+}
+
+
+from animacion import ErrorCalidad, anotar_uso, USO, coste_usd  # noqa: E402,F401  (misma clase en los dos módulos)
+
+
+def _url_limpia(url):
+    url = url.strip().split("#")[0].rstrip("/").lower()
+    return re.sub(r"^https?://(www\.)?", "", url)
+
+
+def _dominio(url):
+    return _url_limpia(url).split("/")[0]
+
+
+def _urls_vistas(msg):
+    """Todas las URL que la búsqueda web devolvió de verdad (para no aceptar fuentes inventadas)."""
+    vistas = set()
+    for b in msg.content:
+        contenido = getattr(b, "content", None)
+        if b.type == "web_search_tool_result" and isinstance(contenido, list):
+            vistas |= {_url_limpia(r.url) for r in contenido if getattr(r, "url", None)}
+        elif b.type == "web_fetch_tool_result" and getattr(contenido, "url", None):
+            vistas.add(_url_limpia(contenido.url))
+        for c in getattr(b, "citations", None) or []:
+            if getattr(c, "url", None):
+                vistas.add(_url_limpia(c.url))
+    return vistas
+
+
+def investigar(client, serie, usados, historial):
+    """Fase 1: busca la historia en internet y se queda solo con los datos que están en 2+ fuentes.
+    Devuelve (investigacion, controles)."""
+    idea = os.environ.get("IDEA", "").strip()
+    if idea:
+        pedido = (f"El dueño del canal pidió este tema o referencia: «{idea}». Si es un enlace, léelo primero "
+                  "y usa esa historia, pero compruébala en otras fuentes. Si es una idea, encuentra la historia "
+                  "real más sorprendente sobre ella.")
+    else:
+        pedido = (f"Hoy toca la serie «{serie}». Encuentra UNA historia o un dato real, sorprendente y poco "
+                  "conocido que encaje en la serie y que se pueda contar en cuarenta segundos.")
+    prompt = (PROMPT_INVESTIGACION.replace("__CANAL__", config.CANAL).replace("__NICHO__", config.NICHO)
+              .replace("__PEDIDO__", pedido).replace("__USADOS__", usados))
+    tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": config.MAX_BUSQUEDAS}]
+    if re.match(r"https?://", idea):
+        tools.append({"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 3})
+    mensajes = [{"role": "user", "content": prompt}]
+    vistas, notas = set(), []
+    for _ in range(5):  # la búsqueda puede pausarse (pause_turn): se continúa donde quedó
+        with client.messages.stream(model=config.MODELO_GUION, max_tokens=32000,
+                                    tools=tools, messages=mensajes) as stream:
+            msg = stream.get_final_message()
+        anotar_uso(msg)
+        vistas |= _urls_vistas(msg)
+        notas += [b.text for b in msg.content if b.type == "text"]
+        if msg.stop_reason != "pause_turn":
+            break
+        mensajes = [mensajes[0], {"role": "assistant", "content": msg.content}]
+    if msg.stop_reason == "refusal":
+        raise ErrorCalidad("La IA rechazó la investigación.")
+    if not vistas:
+        raise ErrorCalidad("La investigación no encontró fuentes en internet.")
+
+    inv = _pedir_json(client, PROMPT_ORDENAR.replace("__NOTAS__", "\n".join(notas)), ESQUEMA_INVESTIGACION)
+    # Solo sobreviven los datos con 2+ fuentes de sitios distintos que la búsqueda devolvió de verdad.
+    buenos = []
+    for d in inv["datos"]:
+        reales = [u for u in d["fuentes"] if _url_limpia(u) in vistas]
+        if len({_dominio(u) for u in reales}) >= 2:
+            buenos.append({"dato": d["dato"], "fuentes": reales})
+    if len(buenos) < 3:
+        raise ErrorCalidad(f"Solo {len(buenos)} datos tienen dos fuentes reales (hacen falta 3 o más).")
+    inv["datos"] = buenos
+    inv["idea"] = idea or None
+    fuentes = sorted({u for d in buenos for u in d["fuentes"]})
+    inv["fuentes"] = fuentes
+    revisar_tema_nuevo({"tema": inv["tema"], "titulo": ""}, historial)  # si ya salió, mejor saberlo ya
+    return inv, [f"Investigación en internet: {len(buenos)} datos comprobados en 2+ fuentes "
+                 f"({len(fuentes)} fuentes)" + (f" · idea pedida: «{idea}»" if idea else "")]
+
+
+def verificar_datos(client, data, inv):
+    """Segunda IA: comprueba el guion contra la investigación con fuentes."""
+    guion_txt = data["titulo"] + "\n" + "\n".join(e["texto"] for e in data["escenas"])
+    datos = "\n".join(f"- {d['dato']} (fuentes: {', '.join(d['fuentes'])})" for d in inv["datos"])
+    extra = ("\nDatos ya comprobados en internet, con sus fuentes. El guion SOLO puede afirmar cosas que estén "
+             f"aquí o que sean conocimiento general indiscutible; marca como problema cualquier otro dato:\n{datos}\n")
+    rev = _pedir_json(client, REVISION.replace("__INVESTIGACION__", extra).replace("__GUION__", guion_txt),
+                      ESQUEMA_REVISION)
+    if not rev["aprobado"]:
+        raise ErrorCalidad("La verificación de datos encontró problemas: " + " | ".join(rev["problemas"]))
+    return "Datos revisados por una segunda IA contra las fuentes: aprobados"
 
 _VACIAS = set("""a al algo como con de del el en es esta este fue ha la las le lo los mas más mi muy no o
 para pero por porque que qué se si sin son su sus te tu un una uno y ya cómo cuál cuando dónde ¿ ?""".split())
@@ -165,9 +300,9 @@ def revisar_tema_nuevo(data, historial):
 
 def serie_de_hoy(historial=None):
     """Le toca a la serie que hace MÁS tiempo no sale (según el historial). Así todas salen parejo.
-    Devuelve (serie, turno): turno 0 = mañana, 1 = tarde (hora de Colombia)."""
+    Devuelve (serie, turno): turno 0 = mañana, 1 = mediodía, 2 = tarde (hora de Colombia)."""
     ahora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-5)))
-    turno = 0 if ahora.hour < 14 else 1
+    turno = 0 if ahora.hour < 11 else 1 if ahora.hour < 16 else 2
     historial = historial if historial is not None else cargar_historial()
     ultima_vez = {}
     for i, h in enumerate(historial):
@@ -185,6 +320,7 @@ def _pedir_json(client, prompt, esquema):
         # output_config.format obliga a la IA a devolver un JSON válido con esta forma exacta.
         output_config={"format": {"type": "json_schema", "schema": esquema}},
     )
+    anotar_uso(msg)
     if msg.stop_reason == "refusal":
         raise ErrorCalidad("La IA rechazó la petición.")
     if msg.stop_reason == "max_tokens":
@@ -209,37 +345,40 @@ def validar_guion(data):
     if re.search(r"[()\[\]{}<>#@&%$/\\*_=+|~^\"]", narracion):
         problemas.append("tiene símbolos que la voz no lee bien")
     titulo = data.get("titulo", "").strip()
-    if not titulo.endswith("?") or len(titulo) > 80:
-        problemas.append(f"el título no es una pregunta corta: {titulo!r}")
+    paradoja = (data.get("variante") or {}).get("gancho") == "paradoja"
+    if len(titulo) > 80 or (not paradoja and not titulo.endswith("?")):
+        problemas.append(f"el título no es una pregunta corta: {titulo!r}" if not paradoja
+                         else f"el título es demasiado largo: {titulo!r}")
     if config.CANAL.lower() in narracion.lower():
         problemas.append("la IA escribió el cierre del canal (lo agrega el programa)")
     if problemas:
         raise ErrorCalidad("Guion rechazado: " + "; ".join(problemas))
-    return [f"Guion: {len(escenas)} escenas, {palabras} palabras, números con letras, título en pregunta"]
+    return [f"Guion: {len(escenas)} escenas, {palabras} palabras, números con letras, "
+            + ("título con la paradoja" if paradoja else "título en pregunta")]
 
 
 def generar_guion(historial, serie):
     import anthropic
 
+    from animacion import texto_investigacion
+
     usados = "\n".join(f"- {h['tema']}" for h in historial[-300:]) or "- (ninguno)"
+    client = anthropic.Anthropic()
+    inv, controles = investigar(client, serie, usados, historial)
     prompt = (PROMPT.replace("__CANAL__", config.CANAL).replace("__SERIE__", serie)
               .replace("__NICHO__", config.NICHO).replace("__IDIOMA__", config.IDIOMA)
-              .replace("__USADOS__", usados).replace("__MIN__", str(config.PALABRAS_MIN))
+              .replace("__USADOS__", usados + "\n\n" + texto_investigacion(inv))
+              .replace("__MIN__", str(config.PALABRAS_MIN))
               .replace("__MAX__", str(config.PALABRAS_MAX))
               .replace("__EMIN__", str(config.ESCENAS_MIN)).replace("__EMAX__", str(config.ESCENAS_MAX)))
-    client = anthropic.Anthropic()
     data = _pedir_json(client, prompt, ESQUEMA_GUION)
-    controles = validar_guion(data)
+    data["investigacion"] = inv
+    controles += validar_guion(data)
     revisar_tema_nuevo(data, historial)
     controles.append("Tema nuevo: no se parece a ninguno publicado")
 
-    if config.VERIFICAR_DATOS:  # segunda IA: verificación de datos
-        guion_txt = data["titulo"] + "\n" + "\n".join(e["texto"] for e in data["escenas"])
-        rev = _pedir_json(client, REVISION.replace("__GUION__", guion_txt), ESQUEMA_REVISION)
-        if not rev["aprobado"]:
-            raise ErrorCalidad("La verificación de datos encontró problemas: "
-                               + " | ".join(rev["problemas"]))
-        controles.append("Datos revisados por una segunda IA: aprobados")
+    if config.VERIFICAR_DATOS:  # segunda IA: verificación de datos contra las fuentes
+        controles.append(verificar_datos(client, data, inv))
     data["controles"] = controles
     data["serie"] = serie
     return data
@@ -337,7 +476,7 @@ def t_ass(s):
 
 
 def trozos_subtitulos(texto, palabras, inicio, dur):
-    """Devuelve [(ini, fin, texto)] en grupos de máx 3 palabras."""
+    """Devuelve [(ini, fin, texto)] en grupos cortos (config.PALABRAS_POR_SUBTITULO)."""
     if not palabras:  # respaldo: reparte el tiempo según la longitud
         tokens = texto.split()
         total = sum(len(t) for t in tokens) or 1
@@ -349,7 +488,7 @@ def trozos_subtitulos(texto, palabras, inicio, dur):
     grupos, actual = [], []
     for p in palabras:
         actual.append(p)
-        if len(actual) == 3 or re.search(r"[.,;:!?¿¡]$", p[2]):
+        if len(actual) == config.PALABRAS_POR_SUBTITULO or re.search(r"[.,;:!?¿¡]$", p[2]):
             grupos.append(actual)
             actual = []
     if actual:
@@ -413,7 +552,30 @@ def render_escena(clip, dur, out, acercar=True):
          "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", str(out)])
 
 
-def montar(escenas_mp4, audios, salida, total):
+def _audios(carpeta):
+    return sorted(p for p in carpeta.rglob("*") if p.suffix.lower() in AUDIO_EXT) if carpeta.exists() else []
+
+
+def elegir_musica(mood=None):
+    """Música del ánimo pedido (music/chill, music/tension...); si no hay, cualquiera de music/."""
+    if mood and _audios(MUSIC_DIR / mood):
+        return random.choice(_audios(MUSIC_DIR / mood))
+    todas = _audios(MUSIC_DIR)
+    return random.choice(todas) if todas else None
+
+
+def archivo_sfx(tipo):
+    """sfx/<tipo>*.mp3 (p. ej. sfx/whoosh_1.mp3, sfx/whoosh_2.wav): elige uno al azar."""
+    base = "riser" if tipo == "riser_fin" else tipo
+    opciones = [p for p in _audios(SFX_DIR) if p.stem.lower().startswith(base)]
+    if base == "pop":  # que "pop" no agarre los "suction_pop"
+        opciones = [p for p in opciones if not p.stem.lower().startswith("suction")]
+    return random.choice(opciones) if opciones else None
+
+
+def montar(escenas_mp4, audios, salida, total, sfx=None, mood=None):
+    """Une video + voz + música (que baja sola cuando habla la voz) + efectos de sonido.
+    sfx: lista de (segundo, tipo, volumen). "riser_fin" = un riser que TERMINA en ese segundo."""
     lista = WORK / "lista.txt"
     lista.write_text("".join(f"file '{p.name}'\n" for p in escenas_mp4))
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy",
@@ -427,19 +589,42 @@ def montar(escenas_mp4, audios, salida, total):
          "".join(f"[{i}:a]" for i in range(n)) + f"concat=n={n}:v=0:a=1[a]",
          "-map", "[a]", "voz.wav"], cwd=WORK)
 
-    musica = sorted(MUSIC_DIR.glob("*.mp3"))
     cmd = ["ffmpeg", "-y", "-i", "video.mp4", "-i", "voz.wav"]
     # Barra de progreso amarilla abajo que avanza con el video
-    video = (f"color=c=0xFFD400:s={W}x14:r={FPS}:d={total + 1:.2f}[barra];"
-             f"[0:v]subtitles=subs.ass[s];"
-             f"[s][barra]overlay=x='-W+W*t/{total:.3f}':y=H-14:shortest=1[v];")
+    filtros = [f"color=c=0xFFD400:s={W}x14:r={FPS}:d={total + 1:.2f}[barra]",
+               "[0:v]subtitles=subs.ass[s]",
+               f"[s][barra]overlay=x='-W+W*t/{total:.3f}':y=H-14:shortest=1[v]",
+               "[1:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[voz][vozsc]"]
+    capas, idx = ["[voz]"], 2
+    for k, (seg, tipo, vol) in enumerate(sfx or []):
+        archivo = archivo_sfx(tipo)
+        if not archivo or vol <= 0:
+            continue
+        largo = duracion(archivo)
+        if tipo == "riser_fin":
+            seg -= largo
+        seg = max(0.0, seg)
+        recorte = min(largo, 2.5 if tipo == "boom" else 3.0)
+        ms = int(seg * 1000)
+        cmd += ["-i", str(archivo)]
+        filtros.append(f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:{recorte:.2f},"
+                       f"afade=t=out:st={max(0, recorte - 0.3):.2f}:d=0.3,volume={vol},adelay={ms}|{ms}[fx{k}]")
+        capas.append(f"[fx{k}]")
+        idx += 1
+    musica = elegir_musica(mood)
     if musica:
-        cmd += ["-stream_loop", "-1", "-i", str(random.choice(musica))]
-        filtro = (video + f"[2:a]volume={config.VOLUMEN_MUSICA}[m];"
-                  f"[1:a][m]amix=inputs=2:duration=first:normalize=0[a]")
+        largo = duracion(musica)
+        inicio = random.uniform(0, largo - total - 2) if largo > total + 8 else 0.0  # cada video arranca en otro punto
+        cmd += ["-stream_loop", "-1", "-ss", f"{inicio:.2f}", "-i", str(musica)]
+        filtros += [f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={config.VOLUMEN_MUSICA},"
+                    f"atrim=0:{total:.2f},afade=t=in:d=0.4,afade=t=out:st={max(0, total - 1.5):.2f}:d=1.5[m]",
+                    "[m][vozsc]sidechaincompress=threshold=0.03:ratio=5:attack=15:release=350[md]"]
+        capas.append("[md]")
     else:
-        filtro = video + "[1:a]anull[a]"
-    cmd += ["-filter_complex", filtro, "-map", "[v]", "-map", "[a]",
+        filtros.append("[vozsc]anullsink")
+    filtros.append(f"{''.join(capas)}amix=inputs={len(capas)}:duration=first:normalize=0,"
+                   "alimiter=limit=0.95[a]")
+    cmd += ["-filter_complex", ";".join(filtros), "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac",
             "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(salida)]
     run(cmd, cwd=WORK)
@@ -476,7 +661,13 @@ def crear_video(guion, salida):
         audios.append(mp3)
         t += dur
     escribir_ass(trozos, guion.get("titulo", ""), WORK / "subs.ass")
-    montar(escenas_mp4, audios, salida, t)
+    # sonido en modo stock: golpe al inicio y una transición cada 2 escenas (alternando)
+    eventos, inicio, tipos = [(0.0, "boom", 0.7)], 0.0, ["whoosh", "swoosh"]
+    for i, a in enumerate(audios[:-1]):
+        inicio += duracion(a)
+        if i % 2 == 1 and i < len(audios) - 2:
+            eventos.append((inicio - 0.2, tipos[(i // 2) % 2], 0.4))
+    montar(escenas_mp4, audios, salida, t, sfx=eventos)
     return t
 
 
@@ -553,10 +744,14 @@ def subir(video, guion, publicar_en, portada=None):
                         scopes=["https://www.googleapis.com/auth/youtube.upload"])
     yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
     titulo = f"{guion['titulo'].strip()} #Shorts"[:100]
+    fuentes = (guion.get("investigacion") or {}).get("fuentes") or []
+    texto_fuentes = ("\n\nFuentes:\n" + "\n".join(f"- {u}" for u in fuentes[:8])) if fuentes else ""
+    descripcion = f"{guion['descripcion']}{texto_fuentes}\n\n{config.HASHTAGS}"
+    descripcion = descripcion.replace("<", "").replace(">", "")[:4900]  # YouTube no acepta < > y máx. 5000
     body = {
         "snippet": {
             "title": titulo,
-            "description": f"{guion['descripcion']}\n\n{config.HASHTAGS}",
+            "description": descripcion,
             "tags": guion.get("tags", [])[:15],
             "categoryId": config.CATEGORIA,
             "defaultLanguage": "es",
@@ -577,7 +772,8 @@ def subir(video, guion, publicar_en, portada=None):
     if not video_id:
         raise RuntimeError("YouTube no devolvió el ID del video")
 
-    portada_ok = False
+    # portada_ok: True si quedó puesta; si no, un texto con el motivo
+    portada_ok = "no se pudo crear la portada"
     if portada and portada.exists():
         try:  # la portada nunca debe tumbar la subida
             yt.thumbnails().set(videoId=video_id,
@@ -585,6 +781,11 @@ def subir(video, guion, publicar_en, portada=None):
             portada_ok = True
         except Exception as e:  # noqa: BLE001
             print("No se pudo poner la portada:", e)
+            motivo = str(e)
+            if "403" in motivo or "forbidden" in motivo.lower() or "permission" in motivo.lower():
+                motivo = ("YouTube no deja poner portadas: verifica el canal con tu teléfono "
+                          "en youtube.com/verify")
+            portada_ok = motivo[:200]
     return video_id, portada_ok
 
 
@@ -659,25 +860,37 @@ def main():
     publicar_en = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=config.HORAS_PARA_APROBAR)
     hora_col = publicar_en.astimezone(dt.timezone(dt.timedelta(hours=-5))).strftime("%d/%m %I:%M %p")
     if DRY_RUN:
-        video_id, portada_ok = "DRY_RUN", False
+        video_id, portada_ok = "DRY_RUN", None
     else:
         video_id, portada_ok = subir(video, guion, publicar_en, portada)
     avisos = []
     controles.append("Subido a YouTube y programado" if not DRY_RUN else "Prueba (no se subió)")
-    if portada_ok:
+    if portada_ok is True:
         controles.append("Portada puesta en YouTube")
+    elif portada_ok is None:  # prueba: no se sube nada, así que no es un error
+        controles.append("Portada lista (en prueba no se sube)")
     else:
-        avisos.append("Portada no aceptada por YouTube (se usa el cuadro automático)")
+        avisos.append(f"Portada no puesta en YouTube, se usa el cuadro automático. Motivo: {portada_ok}")
 
+    inv = guion.get("investigacion") or {}
+    variante = guion.get("variante")
+    coste = coste_usd()
+    controles.append(f"Coste de este video: {coste:.3f} $ ({USO['entrada']} tokens de entrada, "
+                     f"{USO['salida']} de salida, {USO['busquedas']} búsquedas web)")
     historial.append({"fecha": _hoy_colombia(), "turno": turno, "serie": serie,
                       "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id,
-                      "frases": guion.get("frases")})
+                      "frases": guion.get("frases"), "variante": variante, "idea": inv.get("idea"),
+                      "fuentes": inv.get("fuentes"), "coste_usd": coste})
     HISTORY.write_text(json.dumps(historial, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    narracion = "\n".join(f"> {e['texto']}" for e in guion["escenas"]) + f"\n> {config.CIERRE}"
+    con_cierre = (variante or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
+    narracion = "\n".join(f"> {e['texto']}" for e in guion["escenas"]) + (f"\n> {config.CIERRE}" if con_cierre else "")
     checklist = "\n".join([f"- ✅ {c}" for c in controles] + [f"- ⚠️ {a}" for a in avisos])
+    datos = "\n".join(f"- {d['dato']}  \n  " + " · ".join(d["fuentes"]) for d in inv.get("datos", []))
+    nombre_turno = ["mañana", "mediodía", "tarde"][turno]
     (OUT / "resumen.md").write_text(f"""## {guion['titulo']}
-Serie: **{serie}** · {"mañana" if turno == 0 else "tarde"}
+Serie: **{serie}** · {nombre_turno}""" + (f" · idea pedida: «{inv['idea']}»" if inv.get("idea") else "") + (
+        f"\nVariante (prueba A/B): gancho **{variante['gancho']}**, final **{variante['final']}**" if variante else "") + f"""
 
 **Se publica solo el {hora_col} (hora Colombia)** — duración {segundos:.0f} s.
 
@@ -690,6 +903,9 @@ Serie: **{serie}** · {"mañana" if turno == 0 else "tarde"}
 
 ### Guion
 {narracion}
+
+### Datos comprobados y fuentes
+{datos or "(sin investigación)"}
 """, encoding="utf-8")
     (OUT / "titulo.txt").write_text(guion["titulo"], encoding="utf-8")
     print("OK:", video_id)
