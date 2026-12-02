@@ -1,22 +1,17 @@
 name: Short diario
 
 on:
-  # GitHub a veces se salta un horario, así que cada turno tiene 2 respaldos.
-  # Si el turno ya tiene video, el respaldo no hace nada (no se repiten videos).
+  # MODO COLA: cada arranque hace videos seguidos hasta acabar recursos (cuota diaria de YouTube,
+  # saldo de la API, 2 fallos seguidos o 5 horas). Los demás horarios son respaldo: si el cupo de hoy
+  # ya está lleno, terminan en segundos sin gastar.
   schedule:
-    - cron: "17 13 * * *"   # MAÑANA  8:17 a. m. hora Colombia (UTC-5) → se publica ~12:17 p. m.
-    - cron: "17 14 * * *"   #   respaldo 9:17 a. m.
-    - cron: "17 15 * * *"   #   respaldo 10:17 a. m.
-    - cron: "17 17 * * *"   # MEDIODÍA 12:17 p. m. hora Colombia (UTC-5) → se publica ~4:17 p. m.
-    - cron: "17 18 * * *"   #   respaldo 1:17 p. m.
-    - cron: "17 19 * * *"   #   respaldo 2:17 p. m.
-    - cron: "17 22 * * *"   # TARDE   5:17 p. m. hora Colombia (UTC-5) → se publica ~9:17 p. m.
-    - cron: "17 23 * * *"   #   respaldo 6:17 p. m.
-    - cron: "17 0 * * *"    #   respaldo 7:17 p. m.
+    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5)
+    - cron: "17 17 * * *"   # 12:17 p. m.  (respaldo / continúa si quedó cupo)
+    - cron: "17 22 * * *"   # 5:17 p. m.   (respaldo / continúa si quedó cupo)
   workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
     inputs:
       idea:
-        description: "Opcional: un tema o el enlace de un artículo/post. Vacío = la IA elige según la serie."
+        description: "Opcional: un tema o el enlace de un artículo/post (solo para el primer video de la cola). Vacío = la IA elige según la serie."
         required: false
         default: ""
 
@@ -29,36 +24,49 @@ concurrency: short-diario
 jobs:
   short:
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # con 3 o más fondos y hasta 3 intentos, un video puede tardar bastante
+    timeout-minutes: 350   # la cola deja de empezar videos a las 5 h (MINUTOS_MAX_COLA en config.py)
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main   # siempre la versión más nueva del historial (para que el respaldo vea lo ya hecho)
+          ref: main   # siempre la versión más nueva del historial
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
+      - name: ¿Queda cupo hoy?
+        id: cupo
+        run: python src/cupo.py
+
       - name: Instalar ffmpeg y fuentes
+        if: steps.cupo.outputs.hay_cupo == 'si'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
 
       - name: Instalar dependencias
+        if: steps.cupo.outputs.hay_cupo == 'si'
         run: pip install -q -r requirements.txt
 
-      - name: Generar y programar short
+      - name: Hacer shorts en cola (hasta acabar recursos)
         id: short
+        if: steps.cupo.outputs.hay_cupo == 'si'
         env:
+          COLA: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CARTESIA_API_KEY: ${{ secrets.CARTESIA_API_KEY }}   # si no existe, se usa la voz gratis
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}   # para crear un aviso por cada video
           IDEA: ${{ github.event.inputs.idea }}   # va por variable de entorno, nunca dentro del comando
-        run: python src/pipeline.py
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -u src/pipeline.py
 
-      - name: Guardar video del día
-        if: always()
+      - name: Guardar el último video
+        if: always() && steps.cupo.outputs.hay_cupo == 'si'
         uses: actions/upload-artifact@v4
         with:
           name: short-${{ github.run_number }}
@@ -69,27 +77,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Guardar historial de temas
-        if: steps.short.outputs.saltar != 'si'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add history.json
-          git commit -m "Short $(date +%F)" || echo "Sin cambios"
-          # Si mientras se hacía el video alguien subió algo a main, primero se trae y luego se sube.
-          for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done
-
-      - name: Avisarte para aprobar
-        # El aviso sale siempre que el video se haya hecho, aunque guardar el historial falle.
-        if: always() && steps.short.outcome == 'success' && steps.short.outputs.saltar != 'si'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue create --title "🎬 Revisar short: $(cat output/titulo.txt)" --body-file output/resumen.md
-
       - name: Avisar si falló
-        if: failure() && steps.short.outcome != 'success'
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create --title "❌ Falló un short de hoy (no se subió nada)" --body "Ningún intento pasó el control de calidad o hubo un error. Revisa el log:${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue create --title "❌ La cola de shorts se paró sin hacer ningún video" --body "Revisa el log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
