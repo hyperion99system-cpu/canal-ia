@@ -1,8 +1,8 @@
 # Canal automático de Shorts con IA
 
-Todos los días a las 8:17 a. m. (hora Colombia) el sistema:
+Tres veces al día (8:17 a. m., 12:17 p. m. y 5:17 p. m., hora Colombia) el sistema:
 
-1. Escribe un guion de curiosidades nuevo con IA (no repite temas).
+1. Investiga en internet una historia real (cada dato en 2+ fuentes) y escribe el guion con IA (no repite temas).
 2. Genera la voz con IA (gratis; la voz se elige en `nucleo.yaml`, ahora Álvaro).
 3. Busca clips verticales de stock (Pexels, gratis) para cada escena.
 4. Edita el short 9:16 con subtítulos animados y música.
@@ -12,7 +12,8 @@ Todos los días a las 8:17 a. m. (hora Colombia) el sistema:
 **Aprobar = no hacer nada.** **Rechazar = borrarlo en YouTube Studio** con el link del aviso.
 Si algo falla, reintenta 3 veces y, si aun así falla, te avisa.
 
-Costo aproximado: ~$1–3 USD/mes (solo el guion con la API de Anthropic). Voz, clips y servidor: gratis.
+Costo: solo la API de Anthropic (guion, dibujos, investigación y revisiones). El coste real de cada video sale
+en el aviso y en `history.json` (`coste_usd`). Voz, clips y servidor: gratis.
 
 ---
 
@@ -58,12 +59,35 @@ youtube.com/verify (sin eso no puedes subir videos programados).
 
 ---
 
+## Método "fábrica de shorts" (añadido el 2026-12-02)
+Aplicado del video "Claude Acaba De Cambiar YouTube Para Siempre" (análisis completo en
+`video-fabrica-shorts-analisis.md`):
+
+- **Investigación en internet antes de escribir.** La IA busca la historia y solo se quedan los datos que
+  aparecen en **2 o más sitios distintos** que la búsqueda devolvió de verdad (mínimo 3 datos). Las fuentes
+  van en la descripción del Short, en `history.json` y en el aviso. Cuesta unos céntimos por video
+  (búsquedas a 0,01 $; máximo en `MAX_BUSQUEDAS` de `config.py`).
+- **Idea o enlace propio.** Actions → "Short diario" → Run workflow → campo **idea**: escribe un tema o
+  pega el enlace de un artículo/post. Vacío = la IA elige según la serie.
+- **Guion más fuerte:** diálogo (un personaje hace la pregunta del espectador) + una comparación de la vida
+  diaria. Nueva serie **"Historias reales que parecen inventadas"**.
+- **Pruebas A/B automáticas** (`variantes` en `nucleo.yaml`): gancho con *pregunta* o con *paradoja*, y final
+  con *pregunta + cierre del canal* o *seco*. Rotan solas; cada video guarda su variante en `history.json` y el
+  aviso la muestra. Cada 2 semanas compara en YouTube Studio y borra la opción que pierda.
+- **Más volumen:** 3 shorts al día (8:17 a. m., 12:17 p. m. y 5:17 p. m. hora Colombia).
+- **Coste por video** en el aviso y en `history.json` (`coste_usd`).
+
 ## Personalizar
 Todo está en `src/config.py`: nicho, voz, duración, horas para aprobar, volumen de música.
 Para cambiar la hora de subida edita el `cron` en `.github/workflows/short-diario.yml`
 (está en hora UTC: Colombia + 5 horas).
 
-Música: pon mp3 libres de derechos (YouTube Audio Library) en la carpeta `music/`.
+Música: pon mp3 libres de derechos (YouTube Audio Library) en `music/chill` y `music/tension`.
+La IA elige el ánimo de cada video y la música baja sola cuando habla la voz.
+
+Efectos de sonido: están en `sfx/` (boom, riser, whoosh, swoosh, pop, suction_pop). La IA decide
+dónde va cada uno con las reglas de la sección 15 de `nucleo.yaml`, y el programa las vuelve a
+revisar para que nunca se sature (máximo 8 por video, giro y final sin efecto).
 
 ## Para que el canal crezca y monetice
 - YouTube desmonetiza el contenido repetitivo hecho en masa. Revisa los videos y, cada
