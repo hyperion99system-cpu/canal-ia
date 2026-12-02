@@ -275,6 +275,8 @@ __ESCENAS__
 Corrige SOLO lo necesario para que cada afirmación diga exactamente lo que dicen los datos comprobados
 (si un detalle no está en los datos, quítalo o dilo de forma que no afirme nada falso). Mantén:
 - el MISMO número de escenas y el mismo orden; cada escena sigue siendo una frase corta;
+- el título igual (solo cámbialo si el problema está en el título) y con el mismo formato: si era una
+  pregunta, sigue siendo una pregunta que empieza con ¿ y termina con ?;
 - tal cual las frases fijas que ya tenga (la del gancho con el nombre del protagonista, la que empieza
   el giro y la pregunta final), el tono y los nombres de los personajes;
 - todos los números con letras, sin símbolos, paréntesis ni comillas.
@@ -306,10 +308,17 @@ def verificar_y_reparar(client, data, inv, revalidar=None, intentos=2):
                                   .replace("__ESCENAS__", escenas), ESQUEMA_REPARAR)
             if len(arreglo["textos"]) != len(data["escenas"]):
                 raise ErrorCalidad("La corrección cambió el número de escenas") from e
-            data["titulo"] = arreglo["titulo"].strip() or data["titulo"]
+            titulo_antes = data["titulo"]
+            data["titulo"] = arreglo["titulo"].strip() or titulo_antes
             for esc, txt in zip(data["escenas"], arreglo["textos"]):
                 esc["texto"] = txt.strip()
-            validar_guion(data)          # largo, números con letras, título...
+            try:
+                validar_guion(data)      # largo, números con letras, título...
+            except ErrorCalidad:
+                if data["titulo"] == titulo_antes:
+                    raise
+                data["titulo"] = titulo_antes  # si el título corregido rompe las reglas, se deja el de antes
+                validar_guion(data)
             if revalidar:
                 revalidar(data)          # frases del día, plan de animación...
 
