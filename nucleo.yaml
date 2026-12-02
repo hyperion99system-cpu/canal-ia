@@ -11,6 +11,7 @@
 #      2. Series ........... los 7 temas que se turnan
 #      3. Formato .......... largo, escenas y título
 #      4. Historia ......... los 6 pasos de cada guion + frases que cambian
+#      4b. Variantes ....... pruebas A/B de gancho y final (rotan solas)
 #      5. Texto ............ reglas para la voz
 #    PARTE B · CÓMO SE VE
 #      6. Personajes ....... nombres y caras
@@ -24,6 +25,8 @@
 #     13. Efectos .......... signos, nubes, flechas...
 #    PARTE D · CONTROL
 #     14. Calidad .......... lo que se revisa antes de publicar
+#    PARTE E · CÓMO SUENA
+#     15. Sonido ........... efectos limpios y música de fondo
 # =====================================================================
 
 
@@ -44,7 +47,7 @@ identidad:
   # Voz gratuita de Microsoft. Álvaro es la voz del canal (acento de España, elegida a propósito).
   # Otras: es-CO-GonzaloNeural (Colombia), es-MX-JorgeNeural (México), es-US-AlonsoNeural (EE. UU.)
   voz: "es-ES-AlvaroNeural"
-  nicho: "curiosidades y datos sorprendentes (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
+  nicho: "curiosidades, datos sorprendentes e historias reales que parecen inventadas (ciencia, historia, animales, cuerpo humano, espacio, tecnología)"
   hashtags: "#Shorts #Neuroigma #curiosidades #sabiasque #datoscuriosos"
 
 # ---------------------------------------------------------------- 2. Series
@@ -58,15 +61,18 @@ series:
   - "Mito o realidad"
   - "Tecnología y futuro"
   - "Enigmas sin resolver"
+  # Como el canal del video "Claude acaba de cambiar YouTube": historias REALES contadas como mini-película
+  # (hackeos famosos, robos, errores de empresas, inventos por accidente). Siempre con fuentes.
+  - "Historias reales que parecen inventadas"
 
 # ---------------------------------------------------------------- 3. Formato
 formato:
-  tipo: "PREGUNTA contada como cuento animado con personajes con nombre"
+  tipo: "historia REAL e investigada (con fuentes) contada como cuento animado con personajes con nombre; el gancho es una pregunta o una paradoja según la variante del día"
   titulo: "la pregunta: empieza con ¿ y termina con ?, máximo 70 caracteres"
-  palabras_min: 120
-  palabras_max: 150          # ≈ 50 a 60 segundos de voz
-  escenas_min: 6             # una escena por cada paso de la historia, como mínimo
-  escenas_max: 8
+  palabras_min: 95
+  palabras_max: 125          # ≈ 35 a 45 segundos de voz (más corto = más gente lo ve completo)
+  escenas_min: 10            # escenas CORTAS (2 a 4 s): un corte nuevo cada pocas palabras
+  escenas_max: 14
   ejemplos_de_pregunta:
     - "¿Por qué los calamares lanzan tinta?"
     - "¿Qué pasaría si dejaras de dormir?"
@@ -77,8 +83,8 @@ formato:
 # (o más de una); nunca dos pasos en la misma escena.
 estructura:
   - paso: "Gancho"
-    que_hace: "Hace LA PREGUNTA en voz alta y presenta al protagonista por su nombre, con la frase de gancho que toque hoy."
-    ejemplo: "¿Por qué los calamares lanzan tinta? Vamos a averiguarlo con Mario."
+    que_hace: "ARRANCA con una onomatopeya o exclamación corta que suene a acción (¡CRACK!, ¡PUM!, ¡SHH!, ¡ZAS!), luego LA PREGUNTA y presenta al protagonista por su nombre con la frase de gancho que toque hoy. Nada de arranques lentos: el primer segundo decide si la gente se queda."
+    ejemplo: "¡Fiuuu! ¿Por qué los calamares lanzan tinta? Vamos a averiguarlo con Mario."
   - paso: "Mundo normal"
     que_hace: "Muestra al personaje en su vida diaria, en su escenario."
     ejemplo: "Este es Mario. Todas las noches sale a cazar camarones."
@@ -86,8 +92,8 @@ estructura:
     que_hace: "Aparece el conflicto o la situación que despierta la pregunta."
     ejemplo: "Pero hoy un pez enorme lo vigila desde la oscuridad."
   - paso: "Explicación"
-    que_hace: "Lo que le pasa al personaje ES el dato real, explicado paso a paso. Si ayuda, la cámara entra a otro escenario (dentro del cuerpo, al espacio, al pasado...)."
-    ejemplo: "Mario se asusta, cambia de color y... ¡pum! suelta tinta que confunde al pez."
+    que_hace: "Lo que le pasa al personaje ES el dato real, explicado paso a paso en VARIAS escenas cortas. Usa DIÁLOGO: un segundo personaje dice en voz alta la duda que tendría el espectador (por ejemplo: Espera, ¿y eso qué tiene de malo?) y el otro responde. La respuesta usa UNA COMPARACIÓN DE LA VIDA DIARIA que un niño de doce años entienda (como el pin del banco, como un problema del cole, como una fila en el supermercado). Si encaja, usa una ESCALERA: tres ejemplos cada vez más sorprendentes, uno por escena. Si ayuda, la cámara entra a otro escenario (dentro del cuerpo, al espacio, al pasado...)."
+    ejemplo: "Bruno pregunta: ¿y la tinta para qué sirve? Mario responde: es como apagar la luz a un ladrón. ¡Pum! El pez se queda a oscuras."
   - paso: "Giro"
     que_hace: "Un dato extra todavía más sorprendente, empezando con la frase de giro que toque hoy."
     ejemplo: "Pero espera, todavía hay más: algunos calamares hacen manchas con su misma forma."
@@ -121,10 +127,33 @@ frases:
     - "¿Conoces un dato todavía más loco? Escríbelo abajo."
     - "¿Con quién compartirías este dato? Cuéntame en los comentarios."
 
+# ---------------------------------------------------------------- 4b. Variantes (pruebas A/B)
+# Cada video usa una combinación y queda guardada en history.json ("variante"). El gancho cambia en
+# cada video y el final cada 2 videos, así salen las 4 combinaciones parejo. Cada 2 semanas compara en
+# YouTube Studio (retención y vistas) y deja solo lo que funcione: borra la opción que pierde.
+variantes:
+  gancho:
+    pregunta:
+      que_hace: "ARRANCA con una onomatopeya o exclamación corta que suene a acción (¡CRACK!, ¡PUM!, ¡SHH!, ¡ZAS!), luego LA PREGUNTA y presenta al protagonista por su nombre con la frase de gancho que toque hoy. Nada de arranques lentos: el primer segundo decide si la gente se queda."
+      ejemplo: "¡Fiuuu! ¿Por qué los calamares lanzan tinta? Vamos a averiguarlo con Mario."
+      titulo: "la pregunta: empieza con ¿ y termina con ?, máximo 70 caracteres"
+    paradoja:
+      que_hace: "ARRANCA con una onomatopeya corta y una AFIRMACIÓN QUE PARECE IMPOSIBLE o contradictoria (la paradoja de la historia), sin pregunta. Luego presenta al protagonista por su nombre con la frase de gancho que toque hoy. La siguiente escena puede empezar con Verás, para dar el contexto."
+      ejemplo: "¡Clic! Sony protegió millones de consolas con un número al azar que siempre era el mismo. Mira lo que le pasó a Leo."
+      titulo: "la paradoja en una frase afirmativa y sorprendente, sin signos de pregunta, máximo 70 caracteres"
+  final:
+    pregunta_y_cierre:
+      que_hace: "Una pregunta corta que invite a comentar, en la forma que toque hoy. Después el protagonista dice el cierre del canal (lo agrega el programa)."
+      ejemplo: "¿Qué harías tú en su lugar? Te leo en los comentarios."
+    seco:
+      que_hace: "Termina SECO con la consecuencia final de la historia, una frase corta e irónica o impactante. Sin pregunta, sin despedida y sin el nombre del canal: así el video vuelve a empezar y la gente lo repite."
+      ejemplo: "Y las consolas que ya se vendieron se quedaron con la cerradura vieja para siempre."
+
 # ---------------------------------------------------------------- 5. Texto
 reglas_texto:
-  - "Solo datos verificables y ampliamente aceptados por la ciencia o la historia. Nada inventado."
-  - "Nada de cifras dudosas, consejos médicos, política ni personas reales vivas."
+  - "Solo datos de la investigación verificada (cada uno comprobado en internet en dos o más fuentes). Nada inventado."
+  - "Nada de cifras dudosas, consejos médicos, política, ni acusaciones o burlas contra personas reales vivas. Contar hechos históricos documentados de empresas o personajes públicos SÍ está permitido."
+  - "Las analogías y los diálogos de los personajes sirven para explicar; nunca cambian el dato real."
   - "Lo lee una voz sintética: TODOS los números, fechas y unidades con letras."
   - "Sin siglas, símbolos, paréntesis, comillas ni palabras en inglés."
   - "Frases cortas. Comas y puntos para marcar pausas. Onomatopeyas permitidas (¡pum!, ñam, fiu)."
@@ -141,6 +170,8 @@ personajes:
   reglas:
     - "Todo personaje vivo lleva un NOMBRE PROPIO corto y simpático (Mario el calamar, Bruno el pez, Luna la tortuga)."
     - "Se presenta por su nombre en el texto la primera vez que aparece (y en pantalla sale una etiqueta con su nombre)."
+    - "Cuando haya un segundo personaje, es quien hace en voz alta la pregunta que se haría el espectador."
+    - "En historias reales, las personas o empresas reales pueden aparecer como personajes caricaturizados (un hacker, el jefe de una empresa) sin parecerse a nadie concreto."
     - "Solo los objetos sin vida (un planeta, una roca) pueden ir sin nombre."
     - "El protagonista tiene una personalidad clara: curioso, valiente, despistado, glotón..."
   # Las caras que se dibujan de cada personaje (el mismo dibujo, solo cambia la cara).
@@ -183,7 +214,7 @@ escenarios:
 dinamismo:
   reglas:
     - "El fondo NUNCA está quieto: la cámara siempre respira y cada escenario tiene ambiente vivo."
-    - "Cada escena dura lo que dura su texto (de 5 a 10 segundos)."
+    - "Cada escena dura lo que dura su texto: de 2 a 4 segundos (una frase corta, máximo 12 palabras). Un paso de la historia se reparte en varias escenas seguidas con cámaras distintas."
     - "Dos escenas seguidas nunca usan la misma cámara."
     - "Al menos una escena con 'acercar' o 'empujon' y otra con un paneo o 'orbita'."
     - "La escena del giro SIEMPRE usa 'empujon' (es la gran revelación)."
@@ -271,12 +302,47 @@ efectos:
 # los controles (esos están programados).
 # Si algo falla, se rehace (hasta 3 veces). Si nada pasa, no se sube nada y se avisa.
 control_calidad:
-  - "Guion: de 6 a 8 escenas, largo, números con letras, título en pregunta"
+  - "Investigación: la IA busca en internet y solo se quedan los datos que están en 2 o más fuentes de sitios distintos que la búsqueda devolvió de verdad (mínimo 3 datos)"
+  - "Guion: de 10 a 14 escenas, largo, números con letras, título en pregunta (o paradoja, según la variante)"
   - "Tema nuevo: no se parece a ninguno publicado"
   - "Frases del día: el gancho, el giro y la pregunta final usan la frase que tocaba"
   - "Plan de animación: personajes con nombre, 3 o más escenarios con ambiente vivo, nunca 3 escenas seguidas en el mismo lugar, cámaras que no se repiten seguidas"
   - "Movimiento: hay 'empujon' en el giro, al menos un acercamiento y un paneo u órbita, y los personajes se desplazan en la mayoría de las escenas"
-  - "Datos: una segunda IA verifica que todo sea cierto"
+  - "Datos: una segunda IA verifica el guion contra los datos y fuentes de la investigación"
+  - "Coste: se anota cuánto costó cada video en history.json y en el aviso"
   - "Dibujos: todos los SVG se dibujan bien, sin vacíos ni manchas"
   - "Revisión visual: una IA mira un cuadro por escena y confirma que coincide con la voz"
   - "Video: vertical 1080x1920, duración, con voz y sin silencios"
+
+
+# #####################################################################
+#  PARTE E · CÓMO SUENA
+# #####################################################################
+
+# ---------------------------------------------------------------- 15. Sonido
+# La IA decide en cada escena si lleva UN efecto ("sfx") y elige el ánimo de la música.
+# El programa vuelve a revisar estas reglas antes de mezclar: aunque la IA se pase, nunca se satura.
+# Archivos: carpeta sfx/ (efectos) y music/chill, music/tension (música libre de derechos).
+sonido:
+  principio: "LIMPIO: el sonido acompaña, nunca compite con la voz."
+  efectos:
+    boom: "golpe cinemático grave"
+    whoosh: "barrido de aire (transición)"
+    swoosh: "barrido corto y rápido"
+    pop: "burbuja / aparición"
+    suction_pop: "pop seco y cómico"
+    riser: "tensión que sube (2 a 3 segundos)"
+  reglas:
+    - "BOOM: solo 1 vez, en la escena 1. Nunca más."
+    - "RISER: solo 1 vez, en la escena ANTERIOR al giro, para que termine justo cuando arranca el giro."
+    - "TRANSICIONES (whoosh/swoosh): NO en todos los cortes. Solo cuando cambia el escenario o el plano de forma fuerte. Máximo 1 cada 2 escenas. Alterna whoosh y swoosh; nunca el mismo dos veces seguidas."
+    - "POPS (pop/suction_pop): solo para el remate de algo gracioso o el dato clave. Máximo 3 en todo el video. Nunca en dos escenas seguidas."
+    - "La escena del GIRO no lleva efecto: el corte en seco después del riser es el impacto."
+    - "En la explicación del dato, máximo 1 efecto: ahí manda la voz."
+    - "La ÚLTIMA escena no lleva efecto (el loop queda limpio)."
+    - "Total: entre 5 y 8 efectos por video, como mucho 1 por escena. Si sobran, quita primero pops y luego whooshes."
+    - "Volumen: boom 0.7, riser 0.45, whoosh/swoosh 0.4, pops 0.3."
+  musica:
+    chill: "curiosidades tranquilas, animales, cuerpo humano"
+    tension: "datos impactantes, peligro, misterio, enigmas"
+  volumen_musica: 0.15        # baja sola cuando habla la voz y sube en las pausas
