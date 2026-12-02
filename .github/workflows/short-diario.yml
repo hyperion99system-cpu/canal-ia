@@ -65,6 +65,7 @@ jobs:
           path: |
             output/short.mp4
             output/portada.jpg
+            output/resumen.md
           retention-days: 7
           if-no-files-found: ignore
 
@@ -75,17 +76,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add history.json
           git commit -m "Short $(date +%F)" || echo "Sin cambios"
-          git push
+          # Si mientras se hacía el video alguien subió algo a main, primero se trae y luego se sube.
+          for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done
 
       - name: Avisarte para aprobar
-        if: steps.short.outputs.saltar != 'si'
+        # El aviso sale siempre que el video se haya hecho, aunque guardar el historial falle.
+        if: always() && steps.short.outcome == 'success' && steps.short.outputs.saltar != 'si'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue create --title "🎬 Revisar short: $(cat output/titulo.txt)" --body-file output/resumen.md
 
       - name: Avisar si falló
-        if: failure()
+        if: failure() && steps.short.outcome != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
