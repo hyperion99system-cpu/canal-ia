@@ -194,14 +194,12 @@ estilo_visual:
   prohibido: "texto dentro de los dibujos, imágenes externas, scripts, fuentes"
 
 # ---------------------------------------------------------------- 8. Escenarios
-# Cada video tiene de 3 a 4 fondos distintos. Cada fondo nuevo son 3 dibujos (lo más caro del video),
-# así que se REUSAN: la historia va y vuelve entre ellos. Para más variedad sube "maximo" (cuesta más).
+# Cada video tiene MÍNIMO 3 fondos distintos, sin máximo: entre más, mejor. Así la historia viaja.
 escenarios:
   minimo: 3
-  maximo: 4
   regla: >
-    Usa 3 o 4 escenarios distintos (nunca más de 4) y que la historia viaje entre ellos, VOLVIENDO a
-    los que ya salieron cuando haga falta (cada escenario puede usarse en varias escenas): por ejemplo
+    Usa SIEMPRE 3 o más escenarios distintos (sin límite: si cada escena puede ir en un lugar
+    nuevo, mejor), y que la historia viaje entre ellos: por ejemplo
     el lugar donde vive el personaje, un acercamiento (dentro del cuerpo, bajo tierra, en el espacio,
     en el pasado) y un lugar final para el giro o la pregunta. Cambia de escenario como mucho cada
     2 escenas; nunca 3 escenas seguidas en el mismo lugar.
