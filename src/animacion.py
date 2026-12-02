@@ -68,17 +68,6 @@ def coste_usd():
     return round(USO["entrada"] / 1e6 * pe + USO["salida"] / 1e6 * ps + USO["busquedas"] * PRECIO_BUSQUEDA, 3)
 
 
-COSTE_FASES = {}          # cuánto se gastó en cada fase (incluye los intentos fallidos)
-_ultima_marca = [0.0]
-
-
-def marcar_fase(nombre):
-    """Apunta lo gastado desde la marca anterior en la fase `nombre`."""
-    ahora = coste_usd()
-    COSTE_FASES[nombre] = round(COSTE_FASES.get(nombre, 0.0) + ahora - _ultima_marca[0], 3)
-    _ultima_marca[0] = ahora
-
-
 # ================================================================ 0b. variantes (pruebas A/B)
 VARIANTES = NUCLEO["variantes"]
 
@@ -265,7 +254,7 @@ PERSONAJES (máximo {n['personajes']['maximo']} en "actores"):
 {_lista(n['personajes']['reglas'])}
 - "id" corto sin espacios. "rol": protagonista, secundario u objeto.
 
-ESCENARIOS (entre {n['escenarios']['minimo']} y {n['escenarios'].get('maximo', 99)} en "escenarios"): {n['escenarios']['regla']}
+ESCENARIOS (mínimo {n['escenarios']['minimo']} en "escenarios", sin máximo): {n['escenarios']['regla']}
 Cada escena indica en "escenario" el id del lugar donde ocurre.
 Cada escenario lleva en "ambiente" 1 o 2 cosas que se mueven solas en el fondo (que tengan sentido en
 ese lugar):
@@ -298,31 +287,20 @@ MÚSICA ("musica_mood"):
 """
 
 
-ESQUEMA_PERSONAJES = {  # el cuerpo UNA vez + una cara pequeña por cada expresión (mucho más barato)
+ESQUEMA_PERSONAJES = {  # una cara por cada expresión del núcleo
     "type": "object",
     "properties": {
         "actores": {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {"id": {"type": "string"}, "cuerpo_svg": {"type": "string"},
-                               **{f"cara_{e}": {"type": "string"} for e in EXPRESIONES}},
-                "required": ["id", "cuerpo_svg"] + [f"cara_{e}" for e in EXPRESIONES],
-                "additionalProperties": False,
+                "properties": {"id": {"type": "string"}, **{f"svg_{e}": {"type": "string"} for e in EXPRESIONES}},
+                "required": ["id"] + [f"svg_{e}" for e in EXPRESIONES], "additionalProperties": False,
             },
         },
     },
     "required": ["actores"], "additionalProperties": False,
 }
-
-
-def con_cara(cuerpo, cara):
-    """Pone la cara (solo elementos SVG, sin <svg>) encima del cuerpo, en las mismas coordenadas."""
-    cara = re.sub(r"<\?xml[^>]*\?>|<svg[^>]*>|</svg>", "", cara or "").strip()
-    fin = cuerpo.rfind("</svg>")
-    if fin == -1:
-        return cuerpo
-    return cuerpo[:fin] + (f"<g>{cara}</g>" if cara else "") + cuerpo[fin:]
 
 ESQUEMA_ESCENARIOS = {
     "type": "object",
@@ -350,14 +328,11 @@ def prompt_personajes(actores_txt):
 Dibuja en SVG a estos actores:
 {actores_txt}
 
-Para cada actor:
-- "cuerpo_svg": el dibujo COMPLETO con viewBox="0 0 400 400", {ev['personajes']}, pero SIN ojos, cejas,
-  boca ni mejillas: deja la zona de la cara lisa (solo el color de la piel), lista para ponerle la cara.
-- Una cara por expresión ({", ".join(f"cara_{e}" for e in EXPRESIONES)}): SOLO los elementos de la cara
-  (ojos con brillo, cejas, boca, mejillas, lágrimas, sudor), SIN etiqueta <svg>, en las MISMAS coordenadas
-  del cuerpo (0 a 400) para que encajen justo en su sitio. Son pequeñas: pocos elementos cada una.
+Para cada actor, una versión por cada cara: {", ".join(f"svg_{e}" for e in EXPRESIONES)}.
+- viewBox="0 0 400 400", {ev['personajes']}.
+- Todas las versiones son el MISMO dibujo; solo cambia la cara:
 {chr(10).join(f"  {e}: {d}" for e, d in NUCLEO['personajes']['expresiones'].items())}
-- Si el actor es un objeto sin cara, dibuja el objeto completo en "cuerpo_svg" y deja todas las caras vacías ("").
+- Si el actor es un objeto sin cara, repite el mismo SVG en todas.
 - Debe reconocerse al instante qué es.
 Prohibido: {ev['prohibido']}. {_TECNICO}"""
 
@@ -397,18 +372,13 @@ razonable: es una caricatura sencilla, no tiene que ser perfecta. En "problemas"
 """
 
 
-def _pedir_json_largo(client, contenido, esquema, max_tokens=48000, esfuerzo=None):
-    """Petición larga con streaming (los SVG ocupan mucho).
-    esfuerzo="low" hace que la IA piense menos antes de responder: para dibujar no hace falta y
-    el razonamiento se cobra como texto escrito (es lo más caro)."""
-    salida = {"format": {"type": "json_schema", "schema": esquema}}
-    if esfuerzo:
-        salida["effort"] = esfuerzo
+def _pedir_json_largo(client, contenido, esquema, max_tokens=48000):
+    """Petición larga con streaming (los SVG ocupan mucho)."""
     with client.messages.stream(
         model=config.MODELO_GUION,
         max_tokens=max_tokens,
         messages=[{"role": "user", "content": contenido}],
-        output_config=salida,
+        output_config={"format": {"type": "json_schema", "schema": esquema}},
     ) as stream:
         msg = stream.get_final_message()
     anotar_uso(msg)
@@ -563,7 +533,6 @@ def generar(historial, serie, P):
     client = anthropic.Anthropic()
     # Fase 1: investigar en internet y comprobar cada dato en varias fuentes
     inv, controles = P.investigar(client, serie, usados, historial)
-    marcar_fase("investigación")
     frases = elegir_frases(historial)
     variante = elegir_variante(historial)
     data = P._pedir_json(client, prompt_historia(serie, usados, frases, variante, inv), ESQUEMA_HISTORIA)
@@ -578,7 +547,6 @@ def generar(historial, serie, P):
 
     if config.VERIFICAR_DATOS:
         controles.append(P.verificar_datos(client, data, inv))
-    marcar_fase("guion y plan")
 
     actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
                             for a in data["actores"])
@@ -587,16 +555,13 @@ def generar(historial, serie, P):
     personajes = {"actores": []}
     for a in data["actores"]:
         txt = f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
-        uno = _pedir_json_largo(client, prompt_personajes(txt), ESQUEMA_PERSONAJES, esfuerzo=config.ESFUERZO_DIBUJOS)
+        uno = _pedir_json_largo(client, prompt_personajes(txt), ESQUEMA_PERSONAJES)
         personajes["actores"] += [x for x in uno["actores"] if x["id"] == a["id"]][:1]
-    marcar_fase("personajes")
     # cada fondo se dibuja en su propia petición: con 3 o 4 fondos, una sola respuesta quedaría cortada
     escenarios = {"escenarios": []}
     for e in data["escenarios"]:
-        uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS,
-                                esfuerzo=config.ESFUERZO_DIBUJOS)
+        uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS)
         escenarios["escenarios"] += [x for x in uno["escenarios"] if x["id"] == e["id"]][:1]
-    marcar_fase("fondos")
     data["sprites"] = preparar_sprites(personajes, escenarios, data)
     controles.append(f"Dibujos: {len(data['actores'])} personajes x {len(EXPRESIONES)} caras + "
                      f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
@@ -634,8 +599,7 @@ def preparar_sprites(personajes, escenarios, data):
         if not d:
             raise ErrorCalidad(f"Falta el dibujo del actor {a['id']}")
         for expr in EXPRESIONES:
-            svg = d.get(f"svg_{expr}") or con_cara(d["cuerpo_svg"], d.get(f"cara_{expr}", ""))
-            img = _svg_a_imagen(svg, 600, 600)
+            img = _svg_a_imagen(d[f"svg_{expr}"], 600, 600)
             cob = _cobertura(img)
             if not 0.04 <= cob <= 0.97:
                 raise ErrorCalidad(f"El dibujo de {a['id']} ({expr}) está vacío o mal hecho ({cob:.0%})")
@@ -1139,7 +1103,6 @@ def crear_video(guion, salida, P):
     controles = []
     if config.REVISION_VISUAL and guion.get("_client"):
         controles.append(revisar_visual(guion, tiempos))
-        marcar_fase("revisión visual")
 
     anim = P.WORK / "anim.mp4"
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",

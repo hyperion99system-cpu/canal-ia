@@ -874,19 +874,13 @@ def main():
 
     inv = guion.get("investigacion") or {}
     variante = guion.get("variante")
-    from animacion import COSTE_FASES, marcar_fase
-    marcar_fase("otros")
     coste = coste_usd()
-    fases = {k: v for k, v in COSTE_FASES.items() if v >= 0.001}
     controles.append(f"Coste de este video: {coste:.3f} $ ({USO['entrada']} tokens de entrada, "
                      f"{USO['salida']} de salida, {USO['busquedas']} búsquedas web)")
-    if fases:
-        controles.append("Coste por fase (incluye intentos fallidos): "
-                         + ", ".join(f"{k} {v:.2f} $" for k, v in fases.items()))
     historial.append({"fecha": _hoy_colombia(), "turno": turno, "serie": serie,
                       "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id,
                       "frases": guion.get("frases"), "variante": variante, "idea": inv.get("idea"),
-                      "fuentes": inv.get("fuentes"), "coste_usd": coste, "coste_fases": fases})
+                      "fuentes": inv.get("fuentes"), "coste_usd": coste})
     HISTORY.write_text(json.dumps(historial, ensure_ascii=False, indent=2), encoding="utf-8")
 
     con_cierre = (variante or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
