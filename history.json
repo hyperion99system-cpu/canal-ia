@@ -146,5 +146,40 @@
       "giro": "Lo que casi nadie sabe es que",
       "pregunta_final": "¿Qué harías tú en su lugar? Te leo en los comentarios."
     }
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 1,
+    "serie": "Historias reales que parecen inventadas",
+    "tema": "La Gran Guerra de los Emús (Australia, 1932)",
+    "titulo": "¿Cómo perdió un ejército contra unas aves?",
+    "video_id": "W8wn56pAPME",
+    "frases": {
+      "gancho": "Mira lo que le pasó a {prota}.",
+      "giro": "Y por si fuera poco,",
+      "pregunta_final": "¿Qué pregunta quieres que respondamos después? Déjala en los comentarios."
+    },
+    "variante": {
+      "gancho": "pregunta",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://canadabayheritage.asn.au/australias-emu-war/",
+      "https://en.wikipedia.org/wiki/Emu_War",
+      "https://modernfarmer.com/2014/04/fought-emus-emus-won",
+      "https://pickeringbrookheritagegroup.com.au/miscellaneous/the-emu-war/",
+      "https://scienceblog.com/m-in-1932-australia-sent-a-small-artillery-detachment-with-machine-guns-to-cull-thousands-of-emus-damaging-western-australias-wheat-fields-but-the-birds-scattered-outran-an-attempted-truck-pu/",
+      "https://simple.wikipedia.org/wiki/Emu_War",
+      "https://tomclavin.substack.com/p/the-great-emu-war",
+      "https://www.australiangeographic.com.au/nature-wildlife/2016/10/australias-emu-wars/",
+      "https://www.britannica.com/topic/December-10-Great-Emu-War-Ends",
+      "https://www.britannica.com/topic/Emu-War",
+      "https://www.canberratimes.com.au/story/8394741/on-the-trail-of-the-worlds-strangest-conflict-the-emu-war-in-wa/",
+      "https://www.nationalgeographic.com/history/article/australian-emu-war-history",
+      "https://www.scienceabc.com/social-science/what-was-the-emu-war-of-australia-and-what-was-the-outcome",
+      "https://www.utterlyinteresting.com/post/the-untold-story-of-the-great-emu-war-when-australia-took-on-its-most-unlikely-enemy"
+    ],
+    "coste_usd": 1.41
   }
 ]
