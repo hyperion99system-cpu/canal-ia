@@ -7,10 +7,18 @@ on:
     - cron: "17 13 * * *"   # MAÑANA  8:17 a. m. hora Colombia (UTC-5) → se publica ~12:17 p. m.
     - cron: "17 14 * * *"   #   respaldo 9:17 a. m.
     - cron: "17 15 * * *"   #   respaldo 10:17 a. m.
+    - cron: "17 17 * * *"   # MEDIODÍA 12:17 p. m. hora Colombia (UTC-5) → se publica ~4:17 p. m.
+    - cron: "17 18 * * *"   #   respaldo 1:17 p. m.
+    - cron: "17 19 * * *"   #   respaldo 2:17 p. m.
     - cron: "17 22 * * *"   # TARDE   5:17 p. m. hora Colombia (UTC-5) → se publica ~9:17 p. m.
     - cron: "17 23 * * *"   #   respaldo 6:17 p. m.
     - cron: "17 0 * * *"    #   respaldo 7:17 p. m.
   workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
+    inputs:
+      idea:
+        description: "Opcional: un tema o el enlace de un artículo/post. Vacío = la IA elige según la serie."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -46,6 +54,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          IDEA: ${{ github.event.inputs.idea }}   # va por variable de entorno, nunca dentro del comando
         run: python src/pipeline.py
 
       - name: Guardar video del día
