@@ -608,8 +608,8 @@ def generar_historia(historial, serie, P):
     controles += validar_plan(data)
     controles.append(f"Variante de hoy: gancho «{variante['gancho']}», final «{variante['final']}»")
 
-    if config.VERIFICAR_DATOS:
-        controles.append(P.verificar_datos(client, data, inv))
+    if config.VERIFICAR_DATOS:  # si hay problemas, la IA corrige esas frases y se vuelve a verificar
+        controles.append(P.verificar_y_reparar(client, data, inv, revalidar=validar_plan))
     marcar_fase("guion y plan")
     data["controles"] = controles
     data["serie"] = serie
