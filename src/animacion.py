@@ -33,11 +33,51 @@ CAMARAS = list(NUCLEO["camaras"])
 AMBIENTES = list(NUCLEO["ambiente"])
 PARTICULAS = list(NUCLEO["particulas"])
 FRASES = NUCLEO["frases"]
+SONIDO = NUCLEO["sonido"]
+SFX_TIPOS = ["ninguno"] + list(SONIDO["efectos"])
+MOODS = list(SONIDO["musica"])
 GOLPE = 0.3                           # segundos del "golpe de cámara" entre escenas del mismo lugar
 
 
 class ErrorCalidad(RuntimeError):
     """Algo no pasó el control de calidad: se reintenta con otro guion."""
+
+
+# ================================================================ 0. coste de cada video
+# Se suma todo lo que se gasta en la API (también los intentos fallidos) para saber cuánto cuesta cada short.
+PRECIOS = {"claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0),
+           "claude-haiku-5-5": (0.10, 0.50)}   # $ por millón de tokens (entrada, salida)
+PRECIO_BUSQUEDA = 0.01                          # $ por búsqueda web (10 $ cada 1.000)
+USO = {"entrada": 0, "salida": 0, "busquedas": 0}
+
+
+def anotar_uso(msg):
+    u = getattr(msg, "usage", None)
+    if not u:
+        return
+    USO["entrada"] += sum((getattr(u, k, 0) or 0) for k in
+                          ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    USO["salida"] += getattr(u, "output_tokens", 0) or 0
+    stu = getattr(u, "server_tool_use", None)
+    if stu:
+        USO["busquedas"] += getattr(stu, "web_search_requests", 0) or 0
+
+
+def coste_usd():
+    pe, ps = PRECIOS.get(config.MODELO_GUION, (2.0, 10.0))
+    return round(USO["entrada"] / 1e6 * pe + USO["salida"] / 1e6 * ps + USO["busquedas"] * PRECIO_BUSQUEDA, 3)
+
+
+# ================================================================ 0b. variantes (pruebas A/B)
+VARIANTES = NUCLEO["variantes"]
+
+
+def elegir_variante(historial):
+    """Rota las 4 combinaciones: el gancho cambia en cada video y el final cada 2 videos.
+    Así, con el tiempo, se puede comparar en YouTube Studio qué combinación retiene más."""
+    n = sum(1 for h in historial if h.get("variante"))
+    ganchos, finales = list(VARIANTES["gancho"]), list(VARIANTES["final"])
+    return {"gancho": ganchos[n % len(ganchos)], "final": finales[(n // 2) % len(finales)]}
 
 
 # ================================================================ 1. historia + plan
@@ -49,6 +89,7 @@ ESQUEMA_HISTORIA = {
         "titulo": {"type": "string"},
         "descripcion": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
+        "musica_mood": {"type": "string", "enum": MOODS},
         "escenarios": {
             "type": "array",
             "items": {
@@ -91,6 +132,12 @@ ESQUEMA_HISTORIA = {
                             "additionalProperties": False,
                         },
                     },
+                    "sfx": {
+                        "type": "object",
+                        "properties": {"tipo": {"type": "string", "enum": SFX_TIPOS},
+                                       "volumen": {"type": "number"}},
+                        "required": ["tipo", "volumen"], "additionalProperties": False,
+                    },
                     "efectos": {
                         "type": "array",
                         "items": {
@@ -102,12 +149,12 @@ ESQUEMA_HISTORIA = {
                         },
                     },
                 },
-                "required": ["texto", "escenario", "camara", "acciones", "efectos"],
+                "required": ["texto", "escenario", "camara", "acciones", "sfx", "efectos"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["tema", "titulo", "descripcion", "tags", "escenarios", "actores", "escenas"],
+    "required": ["tema", "titulo", "descripcion", "tags", "musica_mood", "escenarios", "actores", "escenas"],
     "additionalProperties": False,
 }
 
@@ -138,17 +185,50 @@ def _norm(txt):
     return " ".join(re.sub(r"[^a-z0-9ñ ]+", " ", txt).split())
 
 
-def prompt_historia(serie, usados, frases):
+def _pasos(variante):
+    """Los pasos del núcleo, ajustados a la variante de hoy (gancho y final)."""
+    pasos = []
+    for p in NUCLEO["estructura"]:
+        p = dict(p)
+        if p["paso"] == "Gancho":
+            g = VARIANTES["gancho"][variante["gancho"]]
+            p["que_hace"], p["ejemplo"] = g["que_hace"], g["ejemplo"]
+        if p["paso"] == "Pregunta final" and variante["final"] != "pregunta_y_cierre":
+            f = VARIANTES["final"][variante["final"]]
+            p["paso"], p["que_hace"], p["ejemplo"] = "Remate", f["que_hace"], f["ejemplo"]
+        pasos.append(p)
+    return pasos
+
+
+def texto_investigacion(inv):
+    """La investigación verificada, lista para meterla en las instrucciones de la IA."""
+    datos = "\n".join(f"- {d['dato']}" for d in inv["datos"])
+    return f"""INVESTIGACIÓN VERIFICADA EN INTERNET (cada dato está en dos o más fuentes distintas):
+Tema: {inv['tema']}
+Historia: {inv['resumen']}
+Datos comprobados:
+{datos}
+USA SOLO ESTOS DATOS. No añadas cifras, fechas, nombres ni hechos que no estén en esta lista."""
+
+
+def prompt_historia(serie, usados, frases, variante, inv):
     """Arma las instrucciones de la IA a partir del núcleo (la metodología del canal)."""
     n = NUCLEO
     ide, fmt = n["identidad"], n["formato"]
     pasos = "\n".join(f"{i + 1}. {p['paso']}: {p['que_hace']} Ejemplo: \"{p['ejemplo']}\""
-                      for i, p in enumerate(n["estructura"]))
+                      for i, p in enumerate(_pasos(variante)))
     pasos += f"""
 FRASES DE HOY (obligatorias, tal cual, para que cada video suene distinto):
 - Gancho: la primera escena termina con "{frases['gancho']}" ({{prota}} = el nombre del protagonista).
-- Giro: la escena del giro EMPIEZA con "{frases['giro']}".
+- Giro: la escena del giro EMPIEZA con "{frases['giro']}"."""
+    if variante["final"] == "pregunta_y_cierre":
+        pasos += f"""
 - Pregunta final: la última escena es exactamente "{frases['pregunta_final']}"."""
+        cierre = "NO escribas despedida ni el nombre del canal: el cierre lo agrega el programa."
+    else:
+        cierre = ("Hoy el video termina SECO en el remate: sin pregunta, sin despedida y sin el nombre del canal. "
+                  "La última frase debe dejar ganas de volver a verlo.")
+    titulo = VARIANTES["gancho"][variante["gancho"]]["titulo"]
     return f"""Eres el guionista y director de animación de {ide['canal']}, un canal de YouTube Shorts
 animados de {ide['nicho']}. Público: {ide['publico']}. Tono: {ide['tono']}. Idioma: {ide['idioma']}.
 Hoy toca la serie: "{serie}".
@@ -156,17 +236,19 @@ Hoy toca la serie: "{serie}".
 FORMATO: {fmt['tipo']}. Ejemplos de preguntas: {", ".join(fmt['ejemplos_de_pregunta'])}.
 Lo que le pasa al personaje es lo que pasa DE VERDAD: la historia sirve para explicar el dato real.
 
+{texto_investigacion(inv)}
+
 PROHIBIDO repetir o parecerse a estos temas ya publicados:
 {usados}
 
 ESTRUCTURA OBLIGATORIA ({fmt['escenas_min']} a {fmt['escenas_max']} escenas, en este orden):
 {pasos}
-NO escribas despedida ni el nombre del canal: el cierre lo agrega el programa.
+{cierre}
 
 REGLAS DEL TEXTO:
 {_lista(n['reglas_texto'])}
 - Narración total entre {fmt['palabras_min']} y {fmt['palabras_max']} palabras.
-- "titulo": {fmt['titulo']}.
+- "titulo": {titulo}.
 
 PERSONAJES (máximo {n['personajes']['maximo']} en "actores"):
 {_lista(n['personajes']['reglas'])}
@@ -192,6 +274,16 @@ SU MOVIMIENTO DEBE COINCIDIR CON LO QUE DICE EL TEXTO de esa escena. Acciones di
 - "tam": protagonista 0.35-0.5, secundarios 0.25-0.45, objetos 0.1-0.25 (relativo al ancho).
 EFECTOS (0 a 2 por escena, "color" en #rrggbb, x/y relativos):
 {_dicc(n['efectos'])}
+
+DISEÑO DE SONIDO ("sfx" de cada escena: UN efecto o "ninguno"). {n['sonido']['principio']}
+Efectos disponibles:
+{_dicc(n['sonido']['efectos'])}
+Reglas:
+{_lista(n['sonido']['reglas'])}
+Antes de responder revisa: más de 8 efectos → quita; dos pops seguidos → quita uno; el giro o la última
+escena con efecto → quítalo; un efecto sin razón clara (cambio de lugar, remate, tensión) → quítalo.
+MÚSICA ("musica_mood"):
+{_dicc(n['sonido']['musica'])}
 """
 
 
@@ -289,11 +381,60 @@ def _pedir_json_largo(client, contenido, esquema, max_tokens=48000):
         output_config={"format": {"type": "json_schema", "schema": esquema}},
     ) as stream:
         msg = stream.get_final_message()
+    anotar_uso(msg)
     if msg.stop_reason == "refusal":
         raise ErrorCalidad("La IA rechazó la petición.")
     if msg.stop_reason == "max_tokens":
         raise ErrorCalidad("La respuesta de la IA quedó cortada.")
     return json.loads(next(b.text for b in msg.content if b.type == "text"))
+
+
+VOLUMEN_SFX = {"boom": 0.7, "riser": 0.45, "whoosh": 0.4, "swoosh": 0.4, "pop": 0.3, "suction_pop": 0.3}
+
+
+def limpiar_sonido(escenas, giro):
+    """Hace cumplir las reglas de sonido del núcleo aunque la IA se pase. Devuelve cuántos efectos quedan."""
+    ultima = len(escenas) - 1
+    for i, e in enumerate(escenas):
+        fx = e.get("sfx") or {}
+        tipo = fx.get("tipo", "ninguno")
+        if tipo not in SFX_TIPOS:
+            tipo = "ninguno"
+        if (tipo == "boom" and i != 0) or (tipo == "riser" and (giro is None or i != giro - 1)) \
+                or i == giro or i == ultima:
+            tipo = "ninguno"
+        e["sfx"] = {"tipo": tipo, "volumen": VOLUMEN_SFX.get(tipo, 0.0)}
+    escenas[0]["sfx"] = {"tipo": "boom", "volumen": VOLUMEN_SFX["boom"]}          # el golpe del inicio, siempre
+    if giro is not None and giro >= 1 and giro - 1 != 0:
+        escenas[giro - 1]["sfx"] = {"tipo": "riser", "volumen": VOLUMEN_SFX["riser"]}
+    # pops: máximo 3 y nunca seguidos
+    pops, previo = 0, -9
+    for i, e in enumerate(escenas):
+        if e["sfx"]["tipo"] in ("pop", "suction_pop"):
+            if pops >= 3 or i - previo < 2:
+                e["sfx"] = {"tipo": "ninguno", "volumen": 0.0}
+            else:
+                pops, previo = pops + 1, i
+    # transiciones: nunca en escenas seguidas, nunca el mismo tipo dos veces seguidas
+    previo, ultimo_tipo = -9, None
+    for i, e in enumerate(escenas):
+        t = e["sfx"]["tipo"]
+        if t in ("whoosh", "swoosh"):
+            if i - previo < 2:
+                e["sfx"] = {"tipo": "ninguno", "volumen": 0.0}
+                continue
+            if t == ultimo_tipo:
+                t = "swoosh" if t == "whoosh" else "whoosh"
+                e["sfx"]["tipo"] = t
+            previo, ultimo_tipo = i, t
+    # tope total de 8: se quitan primero pops y luego transiciones (desde el final)
+    for quitar in (("pop", "suction_pop"), ("whoosh", "swoosh")):
+        for e in reversed(escenas):
+            if sum(x["sfx"]["tipo"] != "ninguno" for x in escenas) <= 8:
+                break
+            if e["sfx"]["tipo"] in quitar:
+                e["sfx"] = {"tipo": "ninguno", "volumen": 0.0}
+    return sum(x["sfx"]["tipo"] != "ninguno" for x in escenas)
 
 
 def validar_plan(data):
@@ -315,6 +456,7 @@ def validar_plan(data):
     # ---- frases del día (gancho, giro y pregunta final)
     frases = data.get("frases") or {}
     giro = None
+    con_pregunta = (data.get("variante") or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
     if frases and escenas:
         prota = next((a["nombre"] for a in data["actores"] if a["rol"] == "protagonista"), "")
         trozos = [_norm(t) for t in frases["gancho"].replace("{prota}", "|").split("|") if _norm(t)]
@@ -323,8 +465,10 @@ def validar_plan(data):
         giro = next((i for i, e in enumerate(escenas) if _norm(e["texto"]).startswith(_norm(frases["giro"]))), None)
         if giro is None:
             problemas.append(f"ninguna escena empieza con la frase de giro de hoy: {frases['giro']}")
-        if _norm(frases["pregunta_final"]) not in _norm(escenas[-1]["texto"]):
+        if con_pregunta and _norm(frases["pregunta_final"]) not in _norm(escenas[-1]["texto"]):
             problemas.append("la última escena no es la pregunta final de hoy")
+        if not con_pregunta and config.CANAL.lower() in escenas[-1]["texto"].lower():
+            problemas.append("el final seco no debe nombrar el canal")
     # ---- cámaras: empujón en el giro, al menos un paneo/órbita, nunca dos iguales seguidas
     if giro is not None:
         escenas[giro]["camara"] = "empujon"
@@ -366,12 +510,18 @@ def validar_plan(data):
                 problemas.append(f"posición mal escrita en la escena {i + 1}")
     if problemas:
         raise ErrorCalidad("Plan de animación rechazado: " + "; ".join(problemas))
+    if data.get("musica_mood") not in MOODS:
+        data["musica_mood"] = MOODS[0]
+    n_sfx = limpiar_sonido(escenas, giro)
     con_nombre = sum(1 for a in data["actores"] if a["nombre"].strip())
     controles = [f"Plan: {len(ids)} actores ({con_nombre} con nombre), {len(escs)} escenarios con ambiente vivo, "
                  "cámaras que no se repiten seguidas",
                  "Movimiento: empujón en el giro, acercamiento y paneo, personajes que se desplazan"]
     if frases:
-        controles.append(f"Frases del día: «{frases['giro']}» y «{frases['pregunta_final']}»")
+        controles.append(f"Frases del día: «{frases['giro']}»"
+                         + (f" y «{frases['pregunta_final']}»" if con_pregunta else " (final seco, sin pregunta)"))
+    controles.append(f"Sonido: {n_sfx} efectos (boom al inicio" + (", riser antes del giro" if giro else "")
+                     + f"), música «{data['musica_mood']}»")
     return controles
 
 
@@ -381,20 +531,22 @@ def generar(historial, serie, P):
 
     usados = "\n".join(f"- {h['tema']} | {h.get('titulo', '')}" for h in historial[-400:]) or "- (ninguno)"
     client = anthropic.Anthropic()
+    # Fase 1: investigar en internet y comprobar cada dato en varias fuentes
+    inv, controles = P.investigar(client, serie, usados, historial)
     frases = elegir_frases(historial)
-    data = P._pedir_json(client, prompt_historia(serie, usados, frases), ESQUEMA_HISTORIA)
+    variante = elegir_variante(historial)
+    data = P._pedir_json(client, prompt_historia(serie, usados, frases, variante, inv), ESQUEMA_HISTORIA)
     data["frases"] = frases
-    controles = P.validar_guion(data)
+    data["variante"] = variante
+    data["investigacion"] = inv
+    controles += P.validar_guion(data)
     P.revisar_tema_nuevo(data, historial)
     controles.append("Tema nuevo: no se parece a ninguno publicado")
     controles += validar_plan(data)
+    controles.append(f"Variante de hoy: gancho «{variante['gancho']}», final «{variante['final']}»")
 
     if config.VERIFICAR_DATOS:
-        guion_txt = data["titulo"] + "\n" + "\n".join(e["texto"] for e in data["escenas"])
-        rev = P._pedir_json(client, P.REVISION.replace("__GUION__", guion_txt), P.ESQUEMA_REVISION)
-        if not rev["aprobado"]:
-            raise ErrorCalidad("La verificación de datos encontró problemas: " + " | ".join(rev["problemas"]))
-        controles.append("Datos revisados por una segunda IA: aprobados")
+        controles.append(P.verificar_datos(client, data, inv))
 
     actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
                             for a in data["actores"])
@@ -936,7 +1088,8 @@ def revisar_visual(guion, tiempos):
 # ================================================================ 5. video
 def crear_video(guion, salida, P):
     """Voz + animación + subtítulos + barra. Devuelve (segundos, controles)."""
-    guion["_escenas"] = guion["escenas"] + [_escena_cierre(guion)]
+    con_cierre = (guion.get("variante") or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
+    guion["_escenas"] = guion["escenas"] + ([_escena_cierre(guion)] if con_cierre else [])
     guion.pop("_primera", None)
     audios, trozos, tiempos, t0 = [], [], [], 0.0
     for i, esc in enumerate(guion["_escenas"]):
@@ -969,6 +1122,21 @@ def crear_video(guion, salida, P):
     if ff.returncode != 0:
         raise RuntimeError("ffmpeg falló al crear la animación")
     P.escribir_ass(trozos, guion.get("titulo", ""), P.WORK / "subs.ass", abajo=True)
-    P.montar([anim], audios, salida, t0)
+    eventos = []  # (segundo, tipo, volumen)
+    for k, esc in enumerate(guion["escenas"]):
+        fx = esc.get("sfx") or {}
+        tipo = fx.get("tipo", "ninguno")
+        if tipo == "ninguno":
+            continue
+        s, dur = tiempos[k]
+        if tipo == "riser":      # termina justo cuando empieza la escena siguiente (el giro)
+            eventos.append((s + dur, "riser_fin", fx["volumen"]))
+        elif tipo in ("whoosh", "swoosh"):
+            eventos.append((s - 0.2, tipo, fx["volumen"]))
+        elif tipo == "boom":
+            eventos.append((0.0, tipo, fx["volumen"]))
+        else:
+            eventos.append((s + 0.12, tipo, fx["volumen"]))
+    P.montar([anim], audios, salida, t0, sfx=eventos, mood=guion.get("musica_mood"))
     controles.append(f"Animación: {len(guion['escenarios'])} escenarios con profundidad y cámara en movimiento")
     return t0, controles
