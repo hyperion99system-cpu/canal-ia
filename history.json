@@ -181,5 +181,22 @@
       "https://www.utterlyinteresting.com/post/the-untold-story-of-the-great-emu-war-when-australia-took-on-its-most-unlikely-enemy"
     ],
     "coste_usd": 1.41
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 1,
+    "serie": "Tu cerebro y tu cuerpo",
+    "tema": "Tu cuerpo brilla en la oscuridad, y brilla más a las cuatro de la tarde",
+    "titulo": "Tu cuerpo brilla en la oscuridad, y más a las cuatro de la tarde",
+    "video_id": "rqzy0rn4aAo",
+    "frases": null,
+    "variante": {
+      "gancho": "paradoja",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": null,
+    "coste_usd": null,
+    "nota": "añadido a mano: el run #36 no pudo guardar el historial"
   }
 ]
