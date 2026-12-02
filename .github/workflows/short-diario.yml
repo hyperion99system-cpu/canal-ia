@@ -44,7 +44,10 @@ jobs:
 
       - name: Instalar dependencias
         if: steps.cupo.outputs.hay_cupo == 'si'
-        run: pip install -q -r requirements.txt
+        run: |
+          pip install -q -r requirements.txt
+          # Chromium sin pantalla para el motor 3D (WebGL por software: no hace falta GPU)
+          python -m playwright install --with-deps chromium-headless-shell
 
       - name: Hacer shorts en cola (hasta acabar recursos)
         id: short
