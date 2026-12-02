@@ -276,5 +276,46 @@
     },
     "subido_utc": "2026-12-02T20:31:17+00:00",
     "publica_utc": "2026-12-03T00:31:00+00:00"
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 2,
+    "serie": "Tecnología y futuro",
+    "tema": "Tecnología y futuro: la primera cámara web de la historia se instaló para vigilar una cafetera",
+    "titulo": "¿Por qué la primera cámara web vigilaba una cafetera?",
+    "video_id": "2frpaiMp6Zg",
+    "frases": {
+      "gancho": "Mira lo que le pasó a {prota}.",
+      "giro": "Ahora, agárrate:",
+      "pregunta_final": "¿Te sorprendió? Dime del uno al diez en los comentarios."
+    },
+    "variante": {
+      "gancho": "pregunta",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://curlie.org/Computers/Internet/History/The_Trojan_Room_Coffee_Machine/",
+      "https://en.wikipedia.org/wiki/Trojan_Room_coffee_pot",
+      "https://siliconcanals.com/sc-h-in-1991-three-researchers-at-cambridge-pointed-a-grainy-camera-at-the-trojan-room-coffee-pot-and-wired-it-into-the-buildings-network-because-they-were-tired-of-climbing-the-stairs-to-find-the-jug/",
+      "https://siteselection.com/ssinsider/webpick/wp010319.htm",
+      "https://www.cl.cam.ac.uk/coffee/qsf/coffee.html",
+      "https://www.cl.cam.ac.uk/coffee/qsf/timeline.html",
+      "https://www.digitaltrends.com/home/how-the-trojan-room-coffee-pot-preceded-smart-appliances/",
+      "https://www.geschichte-der-informatik.de/articles/fun_fact_trojan_room_coffee_pot/",
+      "https://www.historyofinformation.com/detail.php?id=1507",
+      "https://www.techspot.com/trivia/103-first-ever-webcam-used-cambridge-university-but-what/",
+      "https://www.tomshardware.com/peripherals/webcams/the-worlds-first-webcam-was-switched-off-25-years-ago-today-128x128-grayscale-feed-predated-the-world-wide-web-to-monitor-a-cambridge-coffee-pot"
+    ],
+    "coste_usd": 1.811,
+    "coste_fases": {
+      "investigación": 1.033,
+      "guion y plan": 0.457,
+      "personajes": 0.156,
+      "fondos": 0.161,
+      "revisión visual": 0.004
+    },
+    "subido_utc": "2026-12-02T22:15:09+00:00",
+    "publica_utc": "2026-12-03T03:31:00+00:00"
   }
 ]
