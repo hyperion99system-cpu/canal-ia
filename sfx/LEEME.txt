@@ -1,0 +1,3 @@
+Efectos de sonido. El nombre del archivo dice qué efecto es (puedes tener varios de cada uno):
+boom*, riser*, whoosh*, swoosh*, pop*, suction_pop*
+Para agregar uno nuevo, guárdalo con ese prefijo (ej. whoosh_3.mp3) y se usa solo.
