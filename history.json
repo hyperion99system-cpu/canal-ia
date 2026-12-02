@@ -133,5 +133,18 @@
       "giro": "Y lo más loco es que",
       "pregunta_final": "¿Te sorprendió? Dime del uno al diez en los comentarios."
     }
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 0,
+    "serie": "Historia que no te contaron",
+    "tema": "La Torre de Pisa se inclina por el suelo blando y no se cae",
+    "titulo": "¿Por qué la Torre de Pisa está inclinada y no se cae?",
+    "video_id": "S-MYaXtidj8",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Lo que casi nadie sabe es que",
+      "pregunta_final": "¿Qué harías tú en su lugar? Te leo en los comentarios."
+    }
   }
 ]
