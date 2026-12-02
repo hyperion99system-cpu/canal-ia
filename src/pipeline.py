@@ -894,7 +894,14 @@ def un_intento(historial, serie, modo):
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     video = OUT / "short.mp4"
-    if modo == "animado":
+    if modo == "3d":
+        import tres_d
+        yo = sys.modules[__name__]
+        guion = tres_d.generar(historial, serie, yo)
+        print("Serie:", serie, "| Tema:", guion["tema"], "|", guion["titulo"], "| 3D")
+        segundos, extra = tres_d.crear_video(guion, video, yo)
+        guion["controles"] += extra
+    elif modo == "animado":
         import animacion
         yo = sys.modules[__name__]
         guion = animacion.generar(historial, serie, yo)
@@ -1027,14 +1034,17 @@ def un_video(historial):
     ultimo_error = None
     # Primero 3 intentos animados; si ninguno pasa los controles y está activado el respaldo,
     # 1 intento con clips de stock. Si nada pasa, NO se sube nada.
-    modos = [config.MODO] * 3
-    if config.MODO == "animado" and config.RESPALDO_STOCK:
+    # 3D: 2 intentos en 3D y, si no salen, 1 en 2D (el canal nunca se para). 2D: 3 intentos.
+    modos = ["3d", "3d", "animado"] if config.MODO == "3d" else [config.MODO] * 3
+    if config.MODO in ("animado", "3d") and config.RESPALDO_STOCK:
         modos.append("stock")
     for intento, modo in enumerate(modos, 1):
         try:
             guion, video, segundos, controles, portada = un_intento(historial, serie, modo)
-            if modo != config.MODO:
+            if modo == "stock" and config.MODO != "stock":
                 controles.append("Hecho con clips de stock (la animación no pasó los controles)")
+            elif modo == "animado" and config.MODO == "3d":
+                controles.append("Hecho en 2D (el 3D no pasó los controles en 2 intentos)")
             break
         except Exception as e:  # noqa: BLE001
             if _es_falta_de_recursos(e):  # sin saldo: reintentar solo gasta tiempo
