@@ -57,6 +57,9 @@ VOLUMEN_MIN_DB = -35  # si la voz está más baja que esto, se considera "silenc
 VERIFICAR_DATOS = True
 # Investigación en internet antes de escribir: máximo de búsquedas por video (cada una cuesta 0,01 $)
 MAX_BUSQUEDAS = 8
+# Cuánto "piensa" la IA al dibujar los SVG: "low" es lo más barato (el razonamiento se cobra como texto).
+# Si los dibujos salen peor, prueba "medium". None = lo que venga por defecto (más caro).
+ESFUERZO_DIBUJOS = "low"
 
 # Estilo de los videos: "animado" (personajes dibujados por IA, estilo Mario el calamar)
 # o "stock" (clips de video de Pixabay)
