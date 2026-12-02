@@ -564,7 +564,31 @@ def validar_plan(data):
 
 
 def generar(historial, serie, P):
-    """Historia + plan + dibujos. Devuelve el guion completo con los sprites."""
+    """Historia + plan + dibujos 2D. Devuelve el guion completo con los sprites."""
+    data = generar_historia(historial, serie, P)
+    client, controles = data["_client"], data["controles"]
+    # cada personaje se dibuja en su propia petición (6 caras por personaje ocupan mucho)
+    personajes = {"actores": []}
+    for a in data["actores"]:
+        txt = f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
+        uno = _pedir_json_largo(client, prompt_personajes(txt), ESQUEMA_PERSONAJES, esfuerzo=config.ESFUERZO_DIBUJOS)
+        personajes["actores"] += [x for x in uno["actores"] if x["id"] == a["id"]][:1]
+    marcar_fase("personajes")
+    # cada fondo se dibuja en su propia petición: con 3 o 4 fondos, una sola respuesta quedaría cortada
+    escenarios = {"escenarios": []}
+    for e in data["escenarios"]:
+        uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS,
+                                esfuerzo=config.ESFUERZO_DIBUJOS)
+        escenarios["escenarios"] += [x for x in uno["escenarios"] if x["id"] == e["id"]][:1]
+    marcar_fase("fondos")
+    data["sprites"] = preparar_sprites(personajes, escenarios, data)
+    controles.append(f"Dibujos: {len(data['actores'])} personajes x {len(EXPRESIONES)} caras + "
+                     f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
+    return data
+
+
+def generar_historia(historial, serie, P):
+    """Investigación + historia + plan de animación + verificación (igual para 2D y 3D)."""
     import anthropic
 
     usados = "\n".join(f"- {h['tema']} | {h.get('titulo', '')}" for h in historial[-400:]) or "- (ninguno)"
@@ -587,27 +611,6 @@ def generar(historial, serie, P):
     if config.VERIFICAR_DATOS:
         controles.append(P.verificar_datos(client, data, inv))
     marcar_fase("guion y plan")
-
-    actores_txt = "\n".join(f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
-                            for a in data["actores"])
-    del actores_txt
-    # cada personaje se dibuja en su propia petición (6 caras por personaje ocupan mucho)
-    personajes = {"actores": []}
-    for a in data["actores"]:
-        txt = f"- id \"{a['id']}\": {a['que_es']}" + (f" llamado {a['nombre']}" if a["nombre"] else "")
-        uno = _pedir_json_largo(client, prompt_personajes(txt), ESQUEMA_PERSONAJES, esfuerzo=config.ESFUERZO_DIBUJOS)
-        personajes["actores"] += [x for x in uno["actores"] if x["id"] == a["id"]][:1]
-    marcar_fase("personajes")
-    # cada fondo se dibuja en su propia petición: con 3 o 4 fondos, una sola respuesta quedaría cortada
-    escenarios = {"escenarios": []}
-    for e in data["escenarios"]:
-        uno = _pedir_json_largo(client, prompt_escenarios(f"- id \"{e['id']}\": {e['lugar']}"), ESQUEMA_ESCENARIOS,
-                                esfuerzo=config.ESFUERZO_DIBUJOS)
-        escenarios["escenarios"] += [x for x in uno["escenarios"] if x["id"] == e["id"]][:1]
-    marcar_fase("fondos")
-    data["sprites"] = preparar_sprites(personajes, escenarios, data)
-    controles.append(f"Dibujos: {len(data['actores'])} personajes x {len(EXPRESIONES)} caras + "
-                     f"{len(data['escenarios'])} escenarios x 3 capas, todos válidos")
     data["controles"] = controles
     data["serie"] = serie
     data["_client"] = client
@@ -1108,11 +1111,18 @@ def _escena_cierre(guion):
 # ================================================================ 4. control de calidad visual
 def revisar_visual(guion, tiempos):
     """Una IA mira un cuadro de cada escena y confirma que se ve bien y coincide con la voz."""
-    hoja = Image.new("RGB", (270 * 4, 480 * 2), "white")
+    imagenes = []
     for k in range(min(8, len(guion["escenas"]))):
         s, dur = tiempos[k]
-        im = cuadro(guion, k, 0.6, s + dur * 0.6).resize((270, 480))
-        hoja.paste(im, ((k % 4) * 270, (k // 4) * 480))
+        imagenes.append(cuadro(guion, k, 0.6, s + dur * 0.6))
+    return revisar_imagenes(guion, imagenes)
+
+
+def revisar_imagenes(guion, imagenes):
+    """Revisión visual a partir de un cuadro por escena (sirve para 2D y 3D)."""
+    hoja = Image.new("RGB", (270 * 4, 480 * 2), "white")
+    for k, im in enumerate(imagenes[:8]):
+        hoja.paste(im.convert("RGB").resize((270, 480)), ((k % 4) * 270, (k // 4) * 480))
     buf = io.BytesIO()
     hoja.save(buf, "JPEG", quality=85)
     prota = next(a for a in guion["actores"] if a["rol"] == "protagonista")
@@ -1130,8 +1140,8 @@ def revisar_visual(guion, tiempos):
 
 
 # ================================================================ 5. video
-def crear_video(guion, salida, P):
-    """Voz + animación + subtítulos + barra. Devuelve (segundos, controles)."""
+def preparar_voces(guion, P):
+    """Escenas finales (con el cierre si toca) + la voz de cada una. Devuelve (audios, trozos, tiempos, total)."""
     con_cierre = (guion.get("variante") or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
     guion["_escenas"] = guion["escenas"] + ([_escena_cierre(guion)] if con_cierre else [])
     guion.pop("_primera", None)
@@ -1144,6 +1154,33 @@ def crear_video(guion, salida, P):
         audios.append(mp3)
         tiempos.append((t0, dur))
         t0 += dur
+    return audios, trozos, tiempos, t0
+
+
+def terminar_video(guion, P, anim, audios, trozos, tiempos, t0, salida):
+    """Subtítulos + efectos de sonido + música + voz sobre la animación ya hecha (2D o 3D)."""
+    P.escribir_ass(trozos, guion.get("titulo", ""), P.WORK / "subs.ass", abajo=True)
+    eventos = []  # (segundo, tipo, volumen)
+    for k, esc in enumerate(guion["escenas"]):
+        fx = esc.get("sfx") or {}
+        tipo = fx.get("tipo", "ninguno")
+        if tipo == "ninguno":
+            continue
+        s, dur = tiempos[k]
+        if tipo == "riser":      # termina justo cuando empieza la escena siguiente (el giro)
+            eventos.append((s + dur, "riser_fin", fx["volumen"]))
+        elif tipo in ("whoosh", "swoosh"):
+            eventos.append((s - 0.2, tipo, fx["volumen"]))
+        elif tipo == "boom":
+            eventos.append((0.0, tipo, fx["volumen"]))
+        else:
+            eventos.append((s + 0.12, tipo, fx["volumen"]))
+    P.montar([anim], audios, salida, t0, sfx=eventos, mood=guion.get("musica_mood"))
+
+
+def crear_video(guion, salida, P):
+    """Voz + animación + subtítulos + barra. Devuelve (segundos, controles)."""
+    audios, trozos, tiempos, t0 = preparar_voces(guion, P)
     controles = []
     if config.REVISION_VISUAL and guion.get("_client"):
         controles.append(revisar_visual(guion, tiempos))
@@ -1166,22 +1203,6 @@ def crear_video(guion, salida, P):
         ff.wait()
     if ff.returncode != 0:
         raise RuntimeError("ffmpeg falló al crear la animación")
-    P.escribir_ass(trozos, guion.get("titulo", ""), P.WORK / "subs.ass", abajo=True)
-    eventos = []  # (segundo, tipo, volumen)
-    for k, esc in enumerate(guion["escenas"]):
-        fx = esc.get("sfx") or {}
-        tipo = fx.get("tipo", "ninguno")
-        if tipo == "ninguno":
-            continue
-        s, dur = tiempos[k]
-        if tipo == "riser":      # termina justo cuando empieza la escena siguiente (el giro)
-            eventos.append((s + dur, "riser_fin", fx["volumen"]))
-        elif tipo in ("whoosh", "swoosh"):
-            eventos.append((s - 0.2, tipo, fx["volumen"]))
-        elif tipo == "boom":
-            eventos.append((0.0, tipo, fx["volumen"]))
-        else:
-            eventos.append((s + 0.12, tipo, fx["volumen"]))
-    P.montar([anim], audios, salida, t0, sfx=eventos, mood=guion.get("musica_mood"))
+    terminar_video(guion, P, anim, audios, trozos, tiempos, t0, salida)
     controles.append(f"Animación: {len(guion['escenarios'])} escenarios con profundidad y cámara en movimiento")
     return t0, controles
