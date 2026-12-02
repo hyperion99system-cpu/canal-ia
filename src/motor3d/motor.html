@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Motor 3D de Neuroigma</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<script type="module">
+/* =====================================================================
+   MOTOR 3D DE NEUROIGMA
+   La IA escribe, por cada personaje y cada escenario, una función en Three.js
+   (usando las ayudas de M). Este motor la ejecuta y se encarga de todo lo demás:
+   cámaras, movimientos, caras con expresiones, partículas, ambiente vivo,
+   transiciones, efectos y etiquetas con nombres. Cada cuadro depende solo del
+   tiempo t, así el video sale idéntico cada vez.
+   ===================================================================== */
+import * as THREE from "three";
+
+const MOTOR = { listo: false };
+window.NEURO = MOTOR;
+
+// ---------------------------------------------------------------- utilidades
+function azarSemilla(s) {               // aleatorio con semilla (mulberry32)
+  return function () {
+    s |= 0; s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const suave = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+const lerp = (a, b, u) => a + (b - a) * u;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+// ---------------------------------------------------------------- estilo dibujo animado
+const tonos = new Uint8Array([90, 170, 255]);            // sombreado en 3 tonos (toon)
+const gradiente = new THREE.DataTexture(tonos, 3, 1, THREE.RedFormat);
+gradiente.minFilter = gradiente.magFilter = THREE.NearestFilter;
+gradiente.needsUpdate = true;
+const matBorde = new THREE.MeshBasicMaterial({ color: 0x1b1430, side: THREE.BackSide });
+
+function material(color, o = {}) {
+  const m = new THREE.MeshToonMaterial({ color: new THREE.Color(color), gradientMap: gradiente });
+  if (o.brillo) { m.emissive = new THREE.Color(o.brillo); m.emissiveIntensity = o.intensidad ?? 0.8; }
+  if (o.opacidad !== undefined && o.opacidad < 1) { m.transparent = true; m.opacity = o.opacidad; m.depthWrite = false; }
+  return m;
+}
+function conBorde(mesh, o = {}) {
+  if (o.sinBorde || (o.opacidad !== undefined && o.opacidad < 1)) return mesh;
+  const b = new THREE.Mesh(mesh.geometry, matBorde);
+  b.scale.setScalar(1 + (o.borde ?? 0.06));
+  b.userData.esBorde = true;
+  mesh.add(b);
+  return mesh;
+}
+function malla(geo, color, o) { return conBorde(new THREE.Mesh(geo, material(color, o)), o); }
+
+/* Ayudas para el código que escribe la IA. Todo en metros "de dibujo animado". */
+function crearAyudas(semilla) {
+  const azar = azarSemilla(semilla);
+  const M = {
+    THREE,
+    azar,
+    mat: material,
+    esfera: (r, c, o = {}) => malla(new THREE.SphereGeometry(r, 24, 16), c, o),
+    caja: (w, h, d, c, o = {}) => malla(new THREE.BoxGeometry(w, h, d), c, o),
+    cajaRedonda: (w, h, d, c, o = {}) => {             // caja con esquinas suaves
+      const g = new THREE.CapsuleGeometry(Math.min(w, d) / 2, Math.max(0.001, h - Math.min(w, d)), 6, 16);
+      const m = malla(g, c, o); m.scale.set(w / Math.min(w, d), 1, d / Math.min(w, d)); return m;
+    },
+    cilindro: (rArriba, rAbajo, alto, c, o = {}) => malla(new THREE.CylinderGeometry(rArriba, rAbajo, alto, 20), c, o),
+    cono: (r, alto, c, o = {}) => malla(new THREE.ConeGeometry(r, alto, 20), c, o),
+    capsula: (r, largo, c, o = {}) => malla(new THREE.CapsuleGeometry(r, largo, 8, 16), c, o),
+    toro: (r, tubo, c, o = {}) => malla(new THREE.TorusGeometry(r, tubo, 12, 32, o.arco ?? Math.PI * 2), c, o),
+    icosaedro: (r, c, o = {}) => malla(new THREE.IcosahedronGeometry(r, o.detalle ?? 0), c, { ...o }),
+    plano: (w, d, c, o = {}) => {                      // suelo horizontal
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 1, 1), material(c, o));
+      m.rotation.x = -Math.PI / 2; return m;
+    },
+    torno: (puntos, c, o = {}) =>                       // forma de revolución: [[radio, altura], ...]
+      malla(new THREE.LatheGeometry(puntos.map(p => new THREE.Vector2(p[0], p[1])), 24), c, o),
+    extruir: (puntos, profundo, c, o = {}) => {        // silueta 2D [[x,y],...] con grosor
+      const s = new THREE.Shape(puntos.map(p => new THREE.Vector2(p[0], p[1])));
+      const g = new THREE.ExtrudeGeometry(s, { depth: profundo, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 });
+      g.center(); return malla(g, c, o);
+    },
+    grupo: (...hijos) => { const g = new THREE.Group(); hijos.flat().forEach(h => h && g.add(h)); return g; },
+    pos: (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); return o; },
+    rot: (o, x = 0, y = 0, z = 0) => { o.rotation.set(x, y, z); return o; },
+    esc: (o, x = 1, y, z) => { o.scale.set(x, y ?? x, z ?? x); return o; },
+    // repite fn(i, azar) n veces y devuelve un grupo (bosques, rocas, estrellas...)
+    dispersar: (n, fn) => { const g = new THREE.Group(); for (let i = 0; i < n; i++) { const h = fn(i, azar); if (h) g.add(h); } return g; },
+  };
+  return M;
+}
+
+// ---------------------------------------------------------------- caras (las pone el motor)
+const EXPRESIONES = ["normal", "feliz", "asustado", "triste", "sorprendido", "enojado"];
+const negro = 0x161021, blanco = 0xffffff;
+function basico(c, o = {}) { return new THREE.MeshBasicMaterial({ color: c, transparent: !!o.op, opacity: o.op ?? 1 }); }
+
+function crearCara(expr, r) {
+  const g = new THREE.Group();
+  const z = r * 0.93;
+  const ojo = (x, esc = 1, pupila = 1, cerrado = false) => {
+    if (cerrado) {                                       // ojo feliz: arco ^
+      const a = new THREE.Mesh(new THREE.TorusGeometry(r * 0.14, r * 0.035, 8, 16, Math.PI), basico(negro));
+      a.position.set(x, r * 0.14, z); g.add(a); return;
+    }
+    const b = new THREE.Mesh(new THREE.SphereGeometry(r * 0.2 * esc, 18, 12), basico(blanco));
+    b.scale.z = 0.45; b.position.set(x, r * 0.14, z - r * 0.04); g.add(b);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(r * 0.11 * esc * pupila, 14, 10), basico(negro));
+    p.scale.z = 0.4; p.position.set(x + r * 0.02, r * 0.12, z + r * 0.05); g.add(p);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(r * 0.035 * esc, 8, 6), basico(blanco));
+    h.position.set(x + r * 0.05, r * 0.18, z + r * 0.09); g.add(h);
+    // borde del ojo
+    const bo = new THREE.Mesh(new THREE.SphereGeometry(r * 0.2 * esc * 1.12, 18, 12), basico(negro));
+    bo.scale.z = 0.4; bo.position.set(x, r * 0.14, z - r * 0.07); g.add(bo);
+  };
+  const ceja = (x, ang, alto = 0.42) => {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(r * 0.26, r * 0.05, r * 0.05), basico(negro));
+    c.position.set(x, r * alto, z); c.rotation.z = ang; g.add(c);
+  };
+  const boca = (tipo) => {
+    if (tipo === "sonrisa" || tipo === "grande" || tipo === "triste") {
+      const rad = tipo === "grande" ? r * 0.22 : r * 0.15;
+      const m = new THREE.Mesh(new THREE.TorusGeometry(rad, r * 0.035, 8, 18, Math.PI), basico(negro));
+      m.rotation.z = tipo === "triste" ? 0 : Math.PI;
+      m.position.set(0, tipo === "triste" ? -r * 0.42 : -r * 0.2, z); g.add(m);
+      if (tipo === "grande") {                         // boca abierta rellena
+        const f = new THREE.Mesh(new THREE.CircleGeometry(rad * 0.95, 18, Math.PI, Math.PI), basico(0x7a1f3d));
+        f.position.set(0, -r * 0.2, z - r * 0.01); g.add(f);
+      }
+    } else if (tipo === "o" || tipo === "O") {
+      const s = tipo === "O" ? 1.4 : 1;
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.1 * s, 18), basico(0x4a1028));
+      m.position.set(0, -r * 0.3, z + r * 0.01); g.add(m);
+      const b = new THREE.Mesh(new THREE.TorusGeometry(r * 0.1 * s, r * 0.03, 8, 20), basico(negro));
+      b.position.copy(m.position); g.add(b);
+    } else if (tipo === "plana") {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.05, r * 0.04), basico(negro));
+      m.position.set(0, -r * 0.3, z); g.add(m);
+    }
+  };
+  const mejillas = (c, op) => [-1, 1].forEach(s => {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r * 0.1, 16), basico(c, { op }));
+    m.position.set(s * r * 0.48, -r * 0.08, z - r * 0.06); m.rotation.y = s * 0.45; g.add(m);
+  });
+  const gota = (x, y, c) => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(r * 0.07, 10, 8), basico(c));
+    d.scale.y = 1.5; d.position.set(x, y, z); g.add(d);
+  };
+  switch (expr) {
+    case "feliz": ojo(-r * 0.33, 1, 1, true); ojo(r * 0.33, 1, 1, true); boca("grande"); mejillas(0xff7aa2, 0.75); break;
+    case "asustado": ojo(-r * 0.33, 1.3, 0.45); ojo(r * 0.33, 1.3, 0.45); boca("o"); gota(r * 0.75, r * 0.35, 0x8fd8ff); break;
+    case "triste": ojo(-r * 0.33); ojo(r * 0.33); ceja(-r * 0.33, -0.4); ceja(r * 0.33, 0.4); boca("triste"); gota(-r * 0.36, -r * 0.12, 0x6cc6ff); break;
+    case "sorprendido": ojo(-r * 0.33, 1.4); ojo(r * 0.33, 1.4); ceja(-r * 0.33, 0.1, 0.56); ceja(r * 0.33, -0.1, 0.56); boca("O"); break;
+    case "enojado": ojo(-r * 0.33, 0.95); ojo(r * 0.33, 0.95); ceja(-r * 0.3, 0.45, 0.36); ceja(r * 0.3, -0.45, 0.36); boca("plana"); mejillas(0xff5a4a, 0.55); break;
+    default: ojo(-r * 0.33); ojo(r * 0.33); boca("sonrisa"); mejillas(0xff9ab8, 0.45);
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------- texturas de partículas
+function texturaPunto(color = "#ffffff", suaveBorde = true) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d");
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 30);
+  g.addColorStop(0, color); g.addColorStop(suaveBorde ? 0.5 : 0.85, color); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, Math.PI * 2); x.fill();
+  const t = new THREE.CanvasTexture(c); return t;
+}
+function texturaCielo(arriba, abajo) {
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const x = c.getContext("2d"); const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, arriba); g.addColorStop(1, abajo); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// ---------------------------------------------------------------- partículas (una por escenario)
+const PART = {
+  burbujas: { color: "#dff6ff", n: 90, tam: 0.12, mov: (p, t, a) => [p.x + Math.sin(t * 1.5 + a) * 0.15, ((p.y + t * 0.6) % 8), p.z] },
+  estrellas: { color: "#fff7c2", n: 160, tam: 0.09, brilla: true, mov: (p) => [p.x, p.y + 2, p.z - 4] },
+  polvo: { color: "#f3e2c0", n: 110, tam: 0.06, mov: (p, t, a) => [p.x + Math.sin(t * 0.3 + a) * 0.5, p.y + Math.sin(t * 0.5 + a * 2) * 0.3, p.z] },
+  nieve: { color: "#ffffff", n: 160, tam: 0.1, mov: (p, t, a) => [p.x + Math.sin(t + a) * 0.3, 8 - ((8 - p.y + t * 0.9) % 8), p.z] },
+  chispas: { color: "#ffc35a", n: 90, tam: 0.08, brilla: true, mov: (p, t, a) => [p.x + Math.sin(t * 3 + a) * 0.1, ((p.y + t * 1.4) % 7), p.z] },
+  hojas: { color: "#e88a2c", n: 60, tam: 0.16, mov: (p, t, a) => [p.x + Math.sin(t * 0.8 + a) * 0.8, 8 - ((8 - p.y + t * 0.5) % 8), p.z] },
+};
+function crearParticulas(tipo, semilla) {
+  const d = PART[tipo]; if (!d) return null;
+  const az = azarSemilla(semilla);
+  const base = [], fase = [];
+  for (let i = 0; i < d.n; i++) { base.push(new THREE.Vector3((az() - 0.5) * 12, az() * 8, -8 + az() * 10)); fase.push(az() * 6.28); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(d.n * 3), 3));
+  const mat = new THREE.PointsMaterial({ size: d.tam, map: texturaPunto(d.color), transparent: true, depthWrite: false, sizeAttenuation: true,
+    blending: d.brilla ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const pts = new THREE.Points(geo, mat);
+  pts.userData.animar = (t) => {
+    const arr = geo.attributes.position.array;
+    for (let i = 0; i < d.n; i++) { const v = d.mov(base[i], t, fase[i]); arr[i * 3] = v[0]; arr[i * 3 + 1] = v[1]; arr[i * 3 + 2] = v[2]; }
+    geo.attributes.position.needsUpdate = true;
+    if (d.brilla) mat.opacity = 0.75 + 0.25 * Math.sin(t * 4);
+  };
+  return pts;
+}
+
+// ---------------------------------------------------------------- ambiente vivo (1 o 2 por escenario)
+function crearAmbiente(tipo, semilla, cieloAbajo) {
+  const az = azarSemilla(semilla);
+  const g = new THREE.Group(); const animar = [];
+  if (tipo === "nubes") {
+    for (let i = 0; i < 6; i++) {
+      const n = new THREE.Group();
+      for (let k = 0; k < 4; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.5 + az() * 0.4, 14, 10), material("#ffffff")); s.position.set(k * 0.6 - 0.9, az() * 0.3, az() * 0.3); n.add(s); }
+      const x0 = (az() - 0.5) * 16, y0 = 4.5 + az() * 2.5, z0 = -9 - az() * 6, v = 0.15 + az() * 0.2;
+      g.add(n); animar.push(t => n.position.set(((x0 + t * v + 8) % 16) - 8, y0, z0));
+    }
+  } else if (tipo === "aves" || tipo === "peces") {
+    for (let i = 0; i < 6; i++) {
+      const b = new THREE.Group();
+      if (tipo === "aves") {
+        const ala = () => new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.08), basico(0x2b2340));
+        const a1 = ala(), a2 = ala(); a1.position.x = -0.17; a2.position.x = 0.17; b.add(a1, a2);
+        b.userData.alas = [a1, a2];
+      } else {
+        const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), material(["#ffb347", "#7fd1ff", "#ff7aa8"][i % 3]));
+        cuerpo.scale.set(1.6, 1, 0.7); const cola = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4), material("#ffd27f"));
+        cola.rotation.z = Math.PI / 2; cola.position.x = -0.3; b.add(cuerpo, cola);
+      }
+      const x0 = (az() - 0.5) * 14, y0 = (tipo === "aves" ? 5 : 1) + az() * 3, z0 = -6 - az() * 5, v = 0.6 + az() * 0.6, f = az() * 6;
+      g.add(b); animar.push(t => {
+        b.position.set(((x0 + t * v + 9) % 18) - 9, y0 + Math.sin(t * 2 + f) * 0.2, z0);
+        if (b.userData.alas) { const a = Math.sin(t * 10 + f) * 0.6; b.userData.alas[0].rotation.z = a; b.userData.alas[1].rotation.z = -a; }
+        else b.rotation.y = Math.sin(t * 6 + f) * 0.15;
+      });
+    }
+  } else if (tipo === "rayos_de_luz") {
+    for (let i = 0; i < 4; i++) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.9, 10, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      const x0 = -4 + i * 2.6 + az(), f = az() * 6;
+      c.position.set(x0, 5, -6); g.add(c); animar.push(t => { c.rotation.z = 0.35 + Math.sin(t * 0.6 + f) * 0.08; c.material.opacity = 0.09 + 0.05 * Math.sin(t + f); });
+    }
+  } else if (tipo === "lluvia") {
+    const n = 300, pos = new Float32Array(n * 6), base = [];
+    for (let i = 0; i < n; i++) base.push([(az() - 0.5) * 14, az() * 9, -9 + az() * 11]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xb9d7ff, transparent: true, opacity: 0.55 }));
+    g.add(l); animar.push(t => { for (let i = 0; i < n; i++) { const [x, y0, z] = base[i]; const y = 9 - ((9 - y0 + t * 9) % 9);
+      pos.set([x, y, z, x - 0.05, y - 0.35, z], i * 6); } geo.attributes.position.needsUpdate = true; });
+  } else if (tipo === "estrellas_fugaces") {
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.0, 1.6, 6), new THREE.MeshBasicMaterial({ color: 0xfff7d0, transparent: true, depthWrite: false }));
+      s.rotation.z = -1.1; const per = 3 + az() * 3, f = az() * per, x0 = -6 + az() * 8, y0 = 6 + az() * 2;
+      g.add(s); animar.push(t => { const u = ((t + f) % per) / 1.2; s.visible = u < 1; s.position.set(x0 + u * 6, y0 - u * 3, -10); s.material.opacity = 1 - u; });
+    }
+  } else if (tipo === "luciernagas") {
+    const pts = crearParticulas("chispas", semilla + 7); if (pts) {
+      pts.material.map = texturaPunto("#d8ff8a"); pts.material.size = 0.14;
+      const base = []; for (let i = 0; i < 90; i++) base.push([(az() - 0.5) * 10, 0.5 + az() * 4, -6 + az() * 8, az() * 6]);
+      g.add(pts); animar.push(t => { const arr = pts.geometry.attributes.position.array;
+        base.forEach((b, i) => { arr[i * 3] = b[0] + Math.sin(t * 0.7 + b[3]) * 0.4; arr[i * 3 + 1] = b[1] + Math.sin(t * 0.9 + b[3] * 2) * 0.3; arr[i * 3 + 2] = b[2]; });
+        pts.geometry.attributes.position.needsUpdate = true; pts.material.opacity = 0.6 + 0.4 * Math.sin(t * 3); });
+    }
+  } else if (tipo === "latidos") {
+    animar.push((t, escena) => { const k = 1 + 0.025 * Math.max(0, Math.sin(t * 7.5)) ** 8; if (escena) escena.scale.setScalar(k); });
+  }
+  return { grupo: g, animar };
+}
+
+// ---------------------------------------------------------------- cámaras (una por escena)
+const BASE = { pos: new THREE.Vector3(0, 1.7, 7.5), mira: new THREE.Vector3(0, 1.1, 0) };
+function camara(tipo, u, t, dur) {
+  const e = suave(u);
+  let p = BASE.pos.clone(), m = BASE.mira.clone();
+  const lejos = (k) => p.sub(m).multiplyScalar(k).add(m);
+  switch (tipo) {
+    case "paneo_derecha": p.x += lerp(-1.4, 1.4, e); m.x += lerp(-1.0, 1.0, e); break;
+    case "paneo_izquierda": p.x += lerp(1.4, -1.4, e); m.x += lerp(1.0, -1.0, e); break;
+    case "acercar": lejos(lerp(1.0, 0.72, e)); break;
+    case "alejar": lejos(lerp(0.75, 1.15, e)); p.y += e * 0.6; break;
+    case "empujon": { const k = Math.min(1, (u * dur) / 0.35); lejos(lerp(1.05, 0.68, suave(k))); break; }
+    case "orbita": { const a = lerp(-0.45, 0.45, e); const d = p.clone().sub(m);
+      const r = Math.hypot(d.x, d.z) * lerp(1, 0.88, e); p.x = m.x + Math.sin(a) * r; p.z = m.z + Math.cos(a) * r; break; }
+    case "diagonal": p.x += lerp(-0.8, 0.6, e); p.y += lerp(-0.6, 0.6, e); lejos(lerp(1.05, 0.82, e)); break;
+    case "subir": p.y += lerp(-0.8, 1.8, e); m.y += lerp(-0.3, 0.8, e); break;
+    case "bajar": p.y += lerp(1.8, -0.6, e); m.y += lerp(0.8, -0.2, e); break;
+    case "temblor": { const f = 1 - e * 0.5; p.x += Math.sin(t * 47) * 0.08 * f; p.y += Math.sin(t * 59) * 0.06 * f; break; }
+    default: break;                                        // fija: solo respira
+  }
+  // la cámara siempre respira (nunca hay un cuadro quieto)
+  p.x += Math.sin(t * 0.7) * 0.06; p.y += Math.sin(t * 0.9) * 0.04; lejos(1 - 0.015 * Math.sin(t * 0.4));
+  return { p, m };
+}
+
+// ---------------------------------------------------------------- acciones de los personajes
+function pose(ac, u, t, dur) {
+  const e = suave(u);
+  const d = ac.desde || [0.5, 0.45], h = ac.hasta || d;
+  let x = lerp(d[0], h[0], ["huir", "perseguir"].includes(ac.accion) ? suave(Math.min(1, u * 1.6)) : e);
+  let y = lerp(d[1], h[1], e);
+  let alto = 0, giroY = 0, rotZ = 0, escala = 1, sx = 1, sy = 1, visible = 1;
+  const tt = t * 1;
+  switch (ac.accion) {
+    case "caminar": alto = Math.abs(Math.sin(tt * 7)) * 0.12; rotZ = Math.sin(tt * 7) * 0.05; break;
+    case "nadar": alto = Math.sin(tt * 3) * 0.1; rotZ = Math.sin(tt * 5) * 0.1; break;
+    case "flotar": alto = 0.25 + Math.sin(tt * 2.2) * 0.18; break;
+    case "volar": alto = 0.8 + Math.sin(tt * 3) * 0.2; rotZ = Math.sin(tt * 4) * 0.12; break;
+    case "saltar": alto = Math.abs(Math.sin(tt * 4.5)) * 0.6; sy = 1 + Math.sin(tt * 9) * 0.06; break;
+    case "temblar": x += Math.sin(tt * 55) * 0.006; rotZ = Math.sin(tt * 40) * 0.05; break;
+    case "girar": giroY = e * Math.PI * 2; break;
+    case "crecer": escala = lerp(0.6, 1.25, e); break;
+    case "encoger": escala = lerp(1.2, 0.55, e); break;
+    case "huir": case "perseguir": alto = Math.abs(Math.sin(tt * 12)) * 0.14; rotZ = (h[0] >= d[0] ? -1 : 1) * 0.12; break;
+    case "saludar": rotZ = Math.sin(tt * 6) * 0.18; break;
+    case "comer": sy = 1 + Math.sin(tt * 10) * 0.07; sx = 1 - Math.sin(tt * 10) * 0.04; break;
+    case "aparecer": escala = suave(Math.min(1, u * 3)) * (1 + 0.15 * Math.sin(Math.min(1, u * 3) * Math.PI)); break;
+    case "desaparecer": escala = 1 - suave(Math.max(0, (u - 0.4) / 0.6)); visible = escala > 0.02 ? 1 : 0; break;
+    default: sy = 1 + Math.sin(tt * 2.4) * 0.025;          // quieto: respira
+  }
+  const dir = Math.sign(h[0] - d[0]);                    // mira hacia donde va, sin dar la espalda a la cámara
+  if (ac.accion !== "girar") giroY = dir * 0.6 + Math.sin(tt * 0.8) * 0.08;
+  return { x, y, alto, giroY, rotZ, escala, sx, sy, visible };
+}
+// pantalla (0..1) -> mundo: x a lo ancho, y (abajo = más cerca)
+const aMundo = (x, y) => new THREE.Vector3((x - 0.5) * 4.4, 0, (y - 0.45) * 6);
+
+// ---------------------------------------------------------------- efectos (capa 2D encima)
+function dibujarEfecto(c, ef, u, t, W, H) {
+  const x = ef.x * W, y = ef.y * H, col = ef.color || "#ffffff";
+  const pop = suave(Math.min(1, u * 4)) * (1 + 0.2 * Math.sin(Math.min(1, u * 4) * Math.PI));
+  c.save(); c.translate(x, y); c.lineJoin = "round";
+  const texto = (s, tam) => { c.scale(pop, pop); c.font = `900 ${tam}px Arial Black, Arial`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineWidth = tam * 0.12; c.strokeStyle = "#1b1430"; c.strokeText(s, 0, Math.sin(t * 4) * 8); c.fillStyle = col; c.fillText(s, 0, Math.sin(t * 4) * 8); };
+  switch (ef.tipo) {
+    case "pregunta": texto("?", 170); break;
+    case "exclamacion": texto("!", 170); break;
+    case "zzz": c.globalAlpha = 0.9; for (let i = 0; i < 3; i++) { const k = ((t * 0.6 + i / 3) % 1);
+        c.save(); c.translate(k * 60, -k * 160); c.globalAlpha = 1 - k; texto("Z", 60 + i * 15); c.restore(); } break;
+    case "corazones": for (let i = 0; i < 5; i++) { const k = ((t * 0.5 + i / 5) % 1); c.save();
+        c.translate(Math.sin(i * 2 + t * 2) * 60, -k * 300); c.globalAlpha = 1 - k; c.scale(1.4, 1.4); c.fillStyle = col;
+        c.beginPath(); c.moveTo(0, 12); c.bezierCurveTo(-30, -10, -12, -32, 0, -14); c.bezierCurveTo(12, -32, 30, -10, 0, 12); c.fill();
+        c.lineWidth = 4; c.strokeStyle = "#1b1430"; c.stroke(); c.restore(); } break;
+    case "brillos": for (let i = 0; i < 6; i++) { const a = i * 1.05 + t, r = 80 + 40 * Math.sin(t * 3 + i), s = 18 + 10 * Math.sin(t * 6 + i);
+        c.save(); c.translate(Math.cos(a) * r, Math.sin(a) * r); c.rotate(t); c.fillStyle = col; c.beginPath();
+        for (let k = 0; k < 8; k++) { const rr = k % 2 ? s * 0.35 : s; c.lineTo(Math.cos(k * Math.PI / 4) * rr, Math.sin(k * Math.PI / 4) * rr); }
+        c.closePath(); c.fill(); c.restore(); } break;
+    case "velocidad": c.strokeStyle = col; c.lineWidth = 8; c.lineCap = "round"; for (let i = 0; i < 6; i++) { const yy = (i - 2.5) * 40, k = (t * 3 + i * 0.37) % 1;
+        c.globalAlpha = 1 - k; c.beginPath(); c.moveTo(-200 + k * 80, yy); c.lineTo(-60 + k * 80, yy); c.stroke(); } break;
+    case "explosion": { const k = Math.min(1, u * 2.5); c.scale(0.4 + k, 0.4 + k); c.globalAlpha = 1 - Math.max(0, u - 0.6) * 2.5;
+        c.fillStyle = col; c.beginPath(); for (let i = 0; i < 24; i++) { const r = i % 2 ? 70 : 140; c.lineTo(Math.cos(i * Math.PI / 12) * r, Math.sin(i * Math.PI / 12) * r); }
+        c.closePath(); c.fill(); c.lineWidth = 8; c.strokeStyle = "#1b1430"; c.stroke(); break; }
+    case "rayo": c.scale(pop, pop); c.fillStyle = col; c.strokeStyle = "#1b1430"; c.lineWidth = 8; c.beginPath();
+      [[10, -110], [-40, 10], [0, 10], [-20, 110], [50, -20], [10, -20], [30, -110]].forEach(p => c.lineTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); break;
+    case "nube": for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 40 + u * 60; c.globalAlpha = 0.85 * (1 - u * 0.5); c.fillStyle = col;
+        c.beginPath(); c.arc(Math.cos(a) * r, Math.sin(a) * r * 0.6, 45 + u * 40, 0, Math.PI * 2); c.fill(); } break;
+    case "chorro_burbujas": c.strokeStyle = "#ffffff"; c.lineWidth = 5; for (let i = 0; i < 7; i++) { const k = (t * 0.8 + i / 7) % 1;
+        c.globalAlpha = 1 - k; c.beginPath(); c.arc(Math.sin(i + t * 3) * 25, -k * 260, 10 + i % 3 * 6, 0, Math.PI * 2); c.stroke(); } break;
+    case "flechas": c.fillStyle = col; c.strokeStyle = "#1b1430"; c.lineWidth = 5; for (let i = 0; i < 3; i++) { const k = (t * 0.7 + i / 3) % 1;
+        c.save(); c.translate(-150 + k * 300, (i - 1) * 60); c.globalAlpha = Math.sin(k * Math.PI); c.beginPath();
+        [[-40, -12], [10, -12], [10, -30], [45, 0], [10, 30], [10, 12], [-40, 12]].forEach(p => c.lineTo(p[0], p[1])); c.closePath(); c.fill(); c.stroke(); c.restore(); } break;
+  }
+  c.restore();
+}
+function etiqueta(c, nombre, x, y, alfa) {
+  c.save(); c.globalAlpha = alfa; c.font = "900 54px Arial Black, Arial";
+  const w = c.measureText(nombre).width + 56, h = 84;
+  c.translate(x, y); c.fillStyle = "#fff6d6"; c.strokeStyle = "#1b1430"; c.lineWidth = 8;
+  c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 42); c.fill(); c.stroke();
+  c.fillStyle = "#1b1430"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(nombre, 0, 3); c.restore();
+}
+
+// ---------------------------------------------------------------- carga del plan
+MOTOR.cargar = function (datos) {
+  const errores = [];
+  const W = datos.W || 1080, H = datos.H || 1920, RW = datos.render?.[0] || 720, RH = datos.render?.[1] || 1280;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(RW, RH); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const final = document.createElement("canvas"); final.width = W; final.height = H;
+  document.body.appendChild(final);
+  const ctx = final.getContext("2d");
+  const cam = new THREE.PerspectiveCamera(50, RW / RH, 0.1, 80);
+
+  // escenarios: cada uno es una escena Three.js completa (cielo, luces, niebla, decorado, partículas, ambiente)
+  const escenarios = {};
+  for (const e of datos.escenarios) {
+    const sc = new THREE.Scene();
+    const [arriba, abajo] = e.cielo || ["#8fd3ff", "#e9f7ff"];
+    sc.background = texturaCielo(arriba, abajo);
+    sc.fog = new THREE.Fog(new THREE.Color(abajo), 14, 34);
+    sc.add(new THREE.HemisphereLight(new THREE.Color(arriba), new THREE.Color(e.suelo || "#6b8f4e"), 1.6));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.9); sol.position.set(4, 8, 6); sc.add(sol);
+    const raiz = new THREE.Group(); sc.add(raiz);
+    try {
+      const M = crearAyudas(hashStr(e.id));
+      const fn = new Function("THREE", "M", e.codigo);
+      const res = fn(THREE, M);
+      const g = res?.grupo || res;
+      if (!(g && g.isObject3D)) throw new Error("no devolvió un grupo 3D");
+      raiz.add(g);
+      if (!res?.sinSuelo) { const s = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), material(e.suelo || "#6b8f4e")); s.rotation.x = -Math.PI / 2; s.position.y = -0.01; raiz.add(s); }
+    } catch (err) { errores.push(`escenario ${e.id}: ${err.message}`); }
+    const animar = [];
+    const p = crearParticulas(e.particulas, hashStr(e.id) + 1); if (p) { sc.add(p); animar.push(t => p.userData.animar(t)); }
+    for (const a of e.ambiente || []) { const am = crearAmbiente(a, hashStr(e.id + a), abajo); sc.add(am.grupo); am.animar.forEach(f => animar.push(t => f(t, raiz))); }
+    escenarios[e.id] = { sc, raiz, animar, actores: {} };
+  }
+
+  // personajes: la IA hace el cuerpo; el motor les pone la cara (6 expresiones) y la sombra
+  const plantillas = {};
+  for (const a of datos.actores) {
+    try {
+      const M = crearAyudas(hashStr(a.id));
+      const res = new Function("THREE", "M", a.codigo)(THREE, M);
+      const g = res?.grupo || res;
+      if (!(g && g.isObject3D)) throw new Error("no devolvió un grupo 3D");
+      const caja = new THREE.Box3().setFromObject(g); const tam = caja.getSize(new THREE.Vector3());
+      if (!(tam.y > 0.01) || !isFinite(tam.y)) throw new Error("el personaje está vacío");
+      plantillas[a.id] = { g, cabeza: res?.cabeza || null, alto: tam.y, base: caja.min.y, rol: a.rol, nombre: a.nombre };
+    } catch (err) { errores.push(`personaje ${a.id}: ${err.message}`); }
+  }
+  // cada escenario recibe su copia de cada personaje que aparece en él
+  for (const esc of datos.escenas) {
+    const E = escenarios[esc.escenario]; if (!E) { errores.push(`escena usa escenario inexistente ${esc.escenario}`); continue; }
+    for (const ac of esc.acciones) {
+      const P = plantillas[ac.actor]; if (!P || E.actores[ac.actor]) continue;
+      const cuerpo = P.g.clone(true);
+      const pivote = new THREE.Group(); const interior = new THREE.Group();
+      interior.add(cuerpo); interior.position.y = -P.base; pivote.add(interior);
+      const caras = {};
+      if (P.cabeza && P.rol !== "objeto") {
+        const ancla = new THREE.Group(); ancla.position.set(P.cabeza.x || 0, P.cabeza.y || 0, P.cabeza.z || 0); interior.add(ancla);
+        for (const ex of EXPRESIONES) { const c = crearCara(ex, P.cabeza.r || 0.5); c.visible = false; ancla.add(c); caras[ex] = c; }
+      }
+      const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+      sombra.rotation.x = -Math.PI / 2;
+      E.raiz.add(pivote); E.raiz.add(sombra);
+      E.actores[ac.actor] = { pivote, caras, sombra, P };
+    }
+  }
+  MOTOR.datos = datos; MOTOR.renderer = renderer; MOTOR.cam = cam; MOTOR.escenarios = escenarios;
+  MOTOR.final = final; MOTOR.ctx = ctx; MOTOR.W = W; MOTOR.H = H;
+  MOTOR.primera = {};                                       // escena donde se presenta cada personaje
+  datos.escenas.forEach((s, k) => s.acciones.forEach(a => { if (!(a.actor in MOTOR.primera)) MOTOR.primera[a.actor] = k; }));
+  MOTOR.listo = errores.length === 0;
+  return { ok: errores.length === 0, errores };
+};
+
+// ---------------------------------------------------------------- un cuadro
+MOTOR.dibujar = function (t) {
+  const D = MOTOR.datos, esc = D.escenas;
+  let k = esc.findIndex(s => t >= s.inicio && t < s.inicio + s.dur); if (k < 0) k = esc.length - 1;
+  const S = esc[k], u = clamp((t - S.inicio) / S.dur, 0, 1), dentro = t - S.inicio;
+  const E = MOTOR.escenarios[S.escenario];
+  const mismoLugar = k > 0 && esc[k - 1].escenario === S.escenario;
+  E.raiz.scale.setScalar(1);
+  E.animar.forEach(f => f(t));
+  // personajes
+  for (const id in E.actores) E.actores[id].pivote.visible = E.actores[id].sombra.visible = false;
+  const etiquetas = [];
+  for (const ac of S.acciones) {
+    const A = E.actores[ac.actor]; if (!A) continue;
+    const q = pose(ac, u, t, S.dur);
+    const w = aMundo(q.x, q.y);
+    const altoObjetivo = (ac.tam || 0.4) * 4.6;
+    const k2 = altoObjetivo / A.P.alto * q.escala;
+    A.pivote.visible = q.visible > 0; A.sombra.visible = q.visible > 0;
+    A.pivote.position.set(w.x, q.alto, w.z);
+    A.pivote.scale.set(k2 * q.sx, k2 * q.sy, k2);
+    A.pivote.rotation.set(0, q.giroY, q.rotZ);
+    A.sombra.position.set(w.x, 0.01, w.z); A.sombra.scale.setScalar(k2 * A.P.alto * 0.35 * (1 - Math.min(0.5, q.alto * 0.4)));
+    const ex = ac.expresion in A.caras ? ac.expresion : "normal";
+    for (const n in A.caras) A.caras[n].visible = n === ex;
+    if (MOTOR.primera[ac.actor] === k && A.P.nombre) {     // etiqueta con el nombre al presentarlo
+      const cab = new THREE.Vector3(w.x, q.alto + altoObjetivo * q.escala * 1.08, w.z);
+      etiquetas.push([A.P.nombre, cab]);
+    }
+  }
+  // cámara (+ "golpe" entre escenas del mismo lugar)
+  const c = camara(S.camara, u, t, S.dur);
+  if (mismoLugar && dentro < 0.3) { const g = 1 - suave(dentro / 0.3); c.p.sub(c.m).multiplyScalar(1 - 0.06 * g).add(c.m); }
+  MOTOR.cam.position.copy(c.p); MOTOR.cam.lookAt(c.m);
+  MOTOR.renderer.render(E.sc, MOTOR.cam);
+  // composición final: 3D + efectos + etiquetas + transición
+  const ctx = MOTOR.ctx, W = MOTOR.W, H = MOTOR.H;
+  ctx.globalAlpha = 1; ctx.drawImage(MOTOR.renderer.domElement, 0, 0, W, H);
+  for (const ef of S.efectos || []) if (ef.tipo && ef.tipo !== "ninguno") dibujarEfecto(ctx, ef, u, t, W, H);
+  for (const [nombre, v] of etiquetas) {
+    const p = v.clone().project(MOTOR.cam);
+    const alfa = Math.min(1, u / 0.08, (0.75 - u) / 0.1);
+    if (alfa > 0.02) etiqueta(ctx, nombre, (p.x * 0.5 + 0.5) * W, clamp((-p.y * 0.5 + 0.5) * H, 90, H * 0.7), alfa);
+  }
+  if (k > 0 && !mismoLugar && dentro < 0.45) {              // cambio de escenario: destello rápido
+    const a = 1 - suave(dentro / 0.45);
+    ctx.fillStyle = `rgba(255,255,255,${0.85 * a})`; ctx.fillRect(0, 0, W, H);
+  }
+  return k;
+};
+MOTOR.cuadro = function (t, calidad = 0.9) { MOTOR.dibujar(t); return MOTOR.final.toDataURL("image/jpeg", calidad); };
+MOTOR.listoParaCargar = true;
+</script>
+</body>
+</html>
