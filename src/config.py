@@ -75,9 +75,11 @@ MAX_BUSQUEDAS = 8
 # Si los dibujos salen peor, prueba "medium". None = lo que venga por defecto (más caro).
 ESFUERZO_DIBUJOS = "low"
 
-# Estilo de los videos: "animado" (personajes dibujados por IA, estilo Mario el calamar)
-# o "stock" (clips de video de Pixabay)
-MODO = "animado"
+# Estilo de los videos:
+#   "3d"      -> la IA escribe personajes y escenarios en Three.js y el motor los anima (si falla 2 veces, sale en 2D)
+#   "animado" -> dibujos 2D en SVG (estilo Mario el calamar)
+#   "stock"   -> clips de video de Pixabay
+MODO = "3d"
 # Una IA mira los cuadros del video animado y revisa que coincidan con la narración
 REVISION_VISUAL = True
 # Si la animación falla 3 veces, hacer ese día un video con clips de stock en vez de no subir nada
