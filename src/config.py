@@ -18,7 +18,21 @@ BUSQUEDA_CIERRE = "brain neurons glowing"  # solo para el modo "stock"
 
 # Voz gratuita de Microsoft (edge-tts): se elige en el núcleo
 VOZ = _ID["voz"]
-VELOCIDAD_VOZ = "+0%"
+# Velocidad de la voz: 1.2 = 20 % más rápida (más ritmo = más retención). Cartesia acepta 0.6 a 1.5.
+VELOCIDAD = 1.2
+VELOCIDAD_VOZ = f"{round((VELOCIDAD - 1) * 100):+d}%"   # lo mismo para la voz gratis (edge-tts)
+
+# Voz de pago Cartesia: se usa sola si existe el secreto CARTESIA_API_KEY en GitHub. Si se acaba el
+# saldo o falla, el canal sigue con la voz gratis de arriba (no se para).
+CARTESIA_MODELO = "sonic-3.6"
+CARTESIA_VOZ = ""          # id de una voz concreta; vacío = la mejor masculina en español automáticamente
+CARTESIA_ACENTO = "es-ES"  # acento preferido al elegir sola (es-ES España, es-MX México, es-CO Colombia...)
+
+# Cola: un mismo arranque hace videos seguidos hasta acabar recursos (cuota de YouTube, saldo, tiempo).
+MAX_SUBIDAS_DIA = 6        # YouTube deja ~6 subidas al día por la API (10.000 unidades, 1.650 por video)
+MINUTOS_MAX_COLA = 300     # no empezar un video nuevo pasado este tiempo (GitHub corta a los 360)
+FALLOS_SEGUIDOS_MAX = 2    # si fallan 2 videos seguidos, se para (algo va mal y no hay que gastar más)
+HORAS_ENTRE_VIDEOS = 3     # separación mínima entre publicaciones para no saturar al público
 
 # Escenas por video (vienen del núcleo)
 ESCENAS_MIN = NUCLEO["formato"]["escenas_min"]
