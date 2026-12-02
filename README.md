@@ -77,6 +77,16 @@ Aplicado del video "Claude Acaba De Cambiar YouTube Para Siempre" (análisis com
 - **Más volumen:** 3 shorts al día (8:17 a. m., 12:17 p. m. y 5:17 p. m. hora Colombia).
 - **Coste por video** en el aviso y en `history.json` (`coste_usd`).
 
+## Videos en 3D (añadido el 2026-12-02)
+Como la fábrica del video: la IA escribe en **Three.js** cada personaje y cada escenario, y el motor
+`src/motor3d/motor.html` los anima (11 movimientos de cámara, 16 acciones, caras con 6 expresiones,
+partículas, ambiente vivo, efectos, nombres y transiciones). Se renderiza en GitHub con Chromium sin
+pantalla (WebGL por software, ~2 min por video): **no hace falta alquilar GPU** (Vast.ai) ni pagar más.
+- Se activa con `MODO = "3d"` en `src/config.py` (`"animado"` vuelve al 2D).
+- Si el 3D falla 2 veces, ese video se hace en 2D: el canal nunca se para. El aviso lo indica.
+- Probar el motor en local: `python -m http.server 8765 --directory src/motor3d`, abrir `motor.html`
+  y cargar `ejemplo.js` (escena de ejemplo).
+
 ## Personalizar
 Todo está en `src/config.py`: nicho, voz, duración, horas para aprobar, volumen de música.
 Para cambiar la hora de subida edita el `cron` en `.github/workflows/short-diario.yml`
