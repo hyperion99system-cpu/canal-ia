@@ -5,7 +5,8 @@ on:
   # saldo de la API, 2 fallos seguidos o 5 horas). Los demás horarios son respaldo: si el cupo de hoy
   # ya está lleno, terminan en segundos sin gastar.
   schedule:
-    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5)
+    - cron: "17 8 * * *"    # 3:17 a. m. hora Colombia: justo después de que YouTube renueva la cuota diaria
+    - cron: "17 13 * * *"   # 8:17 a. m. hora Colombia (UTC-5)  (respaldo / continúa si quedó cupo)
     - cron: "17 17 * * *"   # 12:17 p. m.  (respaldo / continúa si quedó cupo)
     - cron: "17 22 * * *"   # 5:17 p. m.   (respaldo / continúa si quedó cupo)
   workflow_dispatch:          # botón "Run workflow" para lanzarlo a mano
