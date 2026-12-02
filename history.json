@@ -234,5 +234,47 @@
       "fondos": 0.067,
       "revisión visual": 0.004
     }
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 1,
+    "serie": "Mito o realidad",
+    "tema": "Mito o realidad: los wombats hacen caca cuadrada",
+    "titulo": "Los wombats hacen caca cuadrada y es totalmente real",
+    "video_id": "9BnEYM74Exc",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Pero espera, todavía hay más:",
+      "pregunta_final": "¿Qué harías tú en su lugar? Te leo en los comentarios."
+    },
+    "variante": {
+      "gancho": "paradoja",
+      "final": "seco"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://animals.howstuffworks.com/mammals/wombat-scat.htm",
+      "https://cen.acs.org/people/awards/2019-Ig-Nobel-Prizes/97/i36",
+      "https://gizmodo.com/scientists-learn-even-more-about-wombats-and-their-beau-1846159392",
+      "https://improbable.com/2021/07/23/the-wombot-and-the-wombats/",
+      "https://phys.org/news/2021-02-wombats-excrete-poop-cubes.html",
+      "https://scitechdaily.com/how-wombats-produce-cube-shaped-poo-through-a-round-hole/",
+      "https://slate.com/technology/2021/01/wombats-poop-cubes-why-how.html",
+      "https://theconversation.com/why-do-wombats-do-cube-shaped-poo-55975",
+      "https://www.abc.net.au/news/2019-09-14/wombat-faeces-cube-shaped-because-of-intestines-scientists-learn/11510952",
+      "https://www.australiangeographic.com.au/nature-wildlife/2016/04/why-do-wombats-do-cube-shaped-poos/",
+      "https://www.cnn.com/2018/11/19/australia/wombat-cube-poo-intl",
+      "https://www.smithsonianmag.com/smart-news/scientists-have-solved-mystery-how-wombats-poop-cubes-180976898/"
+    ],
+    "coste_usd": 0.59,
+    "coste_fases": {
+      "investigación": 0.293,
+      "guion y plan": 0.192,
+      "personajes": 0.044,
+      "fondos": 0.057,
+      "revisión visual": 0.004
+    },
+    "subido_utc": "2026-12-02T20:31:17+00:00",
+    "publica_utc": "2026-12-03T00:31:00+00:00"
   }
 ]
