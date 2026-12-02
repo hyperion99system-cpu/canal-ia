@@ -404,8 +404,104 @@ async def _tts(texto, mp3):
     return palabras
 
 
+# ---- Cartesia (voz más natural, de pago: 5 $/mes). Documentación: docs.cartesia.ai (TTS por SSE).
+CARTESIA_URL = "https://api.cartesia.ai"
+CARTESIA_VERSION = "2026-08-14"
+# caida: motivo si Cartesia falló (desde ahí se usa la voz gratis); usada: Cartesia ya habló en este video
+VOZ_ESTADO = {"caida": None, "usada": False, "nombre": None}
+
+
+def _cartesia_hdr():
+    return {"Authorization": f"Bearer {os.environ['CARTESIA_API_KEY']}",
+            "Cartesia-Version": CARTESIA_VERSION, "Content-Type": "application/json"}
+
+
+def voz_cartesia():
+    """La voz de Cartesia: la de config.CARTESIA_VOZ o, si está vacía, la mejor masculina en español
+    (prefiere el acento de config.CARTESIA_ACENTO, nativa). Devuelve (id, nombre)."""
+    if config.CARTESIA_VOZ:
+        return config.CARTESIA_VOZ, config.CARTESIA_VOZ
+    if not VOZ_ESTADO.get("id"):
+        r = requests.get(f"{CARTESIA_URL}/voices", headers=_cartesia_hdr(), timeout=30,
+                         params={"language": "es", "gender": "masculine", "limit": 100})
+        r.raise_for_status()
+        voces = r.json().get("data") or []
+        if not voces:
+            raise RuntimeError("Cartesia no tiene voces masculinas en español")
+        pref = config.CARTESIA_ACENTO.lower()
+
+        def orden(v):
+            ac = [(a.get("locale") or "").replace("_", "-").lower() for a in v.get("accents") or []]
+            nat = [(a.get("locale") or "").replace("_", "-").lower() for a in v.get("accents") or [] if a.get("is_native")]
+            return (not any(x.startswith(pref) for x in nat), not any(x.startswith(pref) for x in ac), v.get("name", ""))
+        v = sorted(voces, key=orden)[0]
+        VOZ_ESTADO["id"], VOZ_ESTADO["nombre"] = v["id"], v.get("name") or v["id"]
+    return VOZ_ESTADO["id"], VOZ_ESTADO["nombre"]
+
+
+def _tts_cartesia(texto, mp3):
+    import base64
+    import wave
+
+    vid, _ = voz_cartesia()
+    body = {"model_id": config.CARTESIA_MODELO, "transcript": texto, "voice": vid, "language": "es",
+            "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 44100},
+            "add_timestamps": True, "generation_config": {"speed": config.VELOCIDAD}}
+    r = requests.post(f"{CARTESIA_URL}/tts/sse", headers=_cartesia_hdr(), json=body, stream=True, timeout=180)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Cartesia {r.status_code}: {r.text[:300]}")
+    audio, palabras = bytearray(), []
+    for linea in r.iter_lines(decode_unicode=True):
+        if not linea or not linea.startswith("data:"):
+            continue
+        ev = json.loads(linea[5:].strip())
+        tipo = ev.get("type")
+        if tipo == "chunk":
+            audio += base64.b64decode(ev["data"])
+        elif tipo == "timestamps":
+            wt = ev.get("word_timestamps") or {}
+            palabras += [(float(s), float(e), w) for w, s, e in zip(wt.get("words", []), wt.get("start", []), wt.get("end", []))]
+        elif tipo == "error":
+            raise RuntimeError(f"Cartesia {ev.get('status_code')}: {ev.get('title')} - {ev.get('message')}")
+        elif tipo == "done":
+            break
+    if not audio:
+        raise RuntimeError("Cartesia no devolvió audio")
+    canales = 1
+    if palabras and len(audio) / 88200 > 1.8 * palabras[-1][1] + 1:  # por si llegara en estéreo
+        canales = 2
+    wav = pathlib.Path(mp3).with_suffix(".wav")
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(canales)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(bytes(audio))
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-codec:a", "libmp3lame", "-b:a", "192k", str(mp3)])
+    return palabras
+
+
 def generar_voz(texto, mp3):
+    """Cartesia si hay CARTESIA_API_KEY y no ha fallado; si no, la voz gratis de Microsoft.
+    Las dos van a config.VELOCIDAD (1,2 = 20 % más rápido) y devuelven el tiempo de cada palabra."""
+    if os.environ.get("CARTESIA_API_KEY") and not VOZ_ESTADO["caida"]:
+        try:
+            palabras = _tts_cartesia(texto, mp3)
+            VOZ_ESTADO["usada"] = True
+            return palabras
+        except Exception as e:  # noqa: BLE001 — sin saldo o caída: el canal sigue con la voz gratis
+            VOZ_ESTADO["caida"] = str(e)[:200]
+            print("Cartesia falló, desde ahora se usa la voz gratis:", e)
+            if VOZ_ESTADO["usada"]:  # no mezclar dos voces en el mismo video: se rehace entero
+                raise ErrorCalidad("Cartesia falló a mitad del video; se rehace con la voz gratis")
     return asyncio.run(_tts(texto, mp3))
+
+
+def texto_voz():
+    v = f"{config.VELOCIDAD:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    if os.environ.get("CARTESIA_API_KEY") and not VOZ_ESTADO["caida"] and VOZ_ESTADO["usada"]:
+        return f"Voz: Cartesia «{VOZ_ESTADO['nombre']}» a {v}x"
+    motivo = f" (Cartesia falló: {VOZ_ESTADO['caida']})" if VOZ_ESTADO["caida"] else ""
+    return f"Voz: gratis de Microsoft ({config.VOZ}) a {v}x{motivo}"
 
 
 # ---------------------------------------------------------------- 3. clips
@@ -794,6 +890,7 @@ def subir(video, guion, publicar_en, portada=None):
 
 # ---------------------------------------------------------------- principal
 def un_intento(historial, serie, modo):
+    VOZ_ESTADO["usada"] = False
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     video = OUT / "short.mp4"
@@ -829,18 +926,104 @@ def ya_hecho(historial, turno):
                and h.get("video_id") not in (None, "subido-a-mano", "DRY_RUN") for h in historial)
 
 
+def _dia_pacifico(momento=None):
+    """La cuota de YouTube se reinicia a medianoche de California."""
+    momento = momento or dt.datetime.now(dt.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return momento.astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    except Exception:  # noqa: BLE001
+        return (momento - dt.timedelta(hours=8)).date().isoformat()
+
+
+def subidas_hoy(historial):
+    n = 0
+    for h in historial:
+        if h.get("video_id") in (None, "DRY_RUN", "subido-a-mano"):
+            continue
+        if h.get("subido_utc"):
+            if _dia_pacifico(dt.datetime.fromisoformat(h["subido_utc"])) == _dia_pacifico():
+                n += 1
+        elif h.get("fecha") == _hoy_colombia():  # registros viejos sin hora: se cuentan si son de hoy
+            n += 1
+    return n
+
+
+def hora_de_publicar(historial):
+    """Al menos HORAS_PARA_APROBAR desde ahora y HORAS_ENTRE_VIDEOS después del último programado."""
+    ahora = dt.datetime.now(dt.timezone.utc)
+    t = ahora + dt.timedelta(hours=config.HORAS_PARA_APROBAR)
+    previas = [dt.datetime.fromisoformat(h["publica_utc"]) for h in historial if h.get("publica_utc")]
+    if previas:
+        t = max(t, max(previas) + dt.timedelta(hours=config.HORAS_ENTRE_VIDEOS))
+    return t.replace(second=0, microsecond=0)
+
+
+class SinRecursos(RuntimeError):
+    """Se acabó algo que no vuelve hasta mañana o hasta recargar (cuota de YouTube, saldo de la API)."""
+
+
+def _es_falta_de_recursos(e):
+    t = str(e).lower()
+    return any(s in t for s in ("quotaexceeded", "uploadlimitexceeded", "quota", "credit balance",
+                                "insufficient", "billing"))
+
+
+def _publicar_en_github(titulo):
+    """En la cola: guarda el historial y crea el aviso después de CADA video (no al final)."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    cmds = [["git", "add", "history.json"], ["git", "commit", "-q", "-m", f"Short {_hoy_colombia()}"]]
+    for c in cmds:
+        subprocess.run(c, cwd=ROOT)
+    for _ in range(3):  # si alguien subió algo a main mientras tanto, primero se trae
+        if subprocess.run(["git", "pull", "--rebase", "-q", "origin", "main"], cwd=ROOT).returncode == 0 and \
+                subprocess.run(["git", "push", "-q"], cwd=ROOT).returncode == 0:
+            break
+        time.sleep(5)
+    subprocess.run(["gh", "issue", "create", "--title", f"🎬 Revisar short: {titulo}",
+                    "--body-file", str(OUT / "resumen.md")], cwd=ROOT)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
-    historial = cargar_historial()
+    if os.environ.get("COLA") != "1":
+        return un_video(cargar_historial())
+    # ---- COLA: videos seguidos hasta acabar recursos
+    inicio, hechos, fallos, motivo = time.time(), 0, 0, "?"
+    while True:
+        historial = cargar_historial()
+        if subidas_hoy(historial) >= config.MAX_SUBIDAS_DIA:
+            motivo = f"cuota de YouTube de hoy llena ({config.MAX_SUBIDAS_DIA} subidas)"
+            break
+        if (time.time() - inicio) / 60 > config.MINUTOS_MAX_COLA:
+            motivo = "tiempo máximo de esta ejecución (sigue en el próximo horario)"
+            break
+        try:
+            titulo = un_video(historial)
+            _publicar_en_github(titulo)
+            hechos, fallos = hechos + 1, 0
+            os.environ.pop("IDEA", None)  # la idea pedida a mano es solo para el primer video
+        except SinRecursos as e:
+            motivo = f"sin recursos: {e}"
+            break
+        except Exception as e:  # noqa: BLE001
+            fallos += 1
+            print(f"Video falló ({fallos} seguidos): {e}")
+            if fallos >= config.FALLOS_SEGUIDOS_MAX:
+                motivo = f"{fallos} videos seguidos fallaron: {e}"
+                break
+    print(f"COLA TERMINADA: {hechos} videos hechos. Motivo: {motivo}")
+    if hechos == 0 and not motivo.startswith("cuota"):
+        raise SystemExit(f"No se hizo ningún video: {motivo}")
+
+
+def un_video(historial):
+    """Hace, sube y documenta UN short. Devuelve su título."""
+    from animacion import reiniciar_coste
+    reiniciar_coste()
+    VOZ_ESTADO["usada"] = False
     serie, turno = serie_de_hoy(historial)
-    # GitHub a veces se salta un horario: por eso hay horarios de respaldo. Si este turno ya se hizo,
-    # el respaldo no hace nada. (Si lo lanzas a mano con "Run workflow", siempre se hace.)
-    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and ya_hecho(historial, turno):
-        print("Este turno ya tiene video hoy: el horario de respaldo no hace nada.")
-        if os.environ.get("GITHUB_OUTPUT"):
-            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-                f.write("saltar=si\n")
-        return
     ultimo_error = None
     # Primero 3 intentos animados; si ninguno pasa los controles y está activado el respaldo,
     # 1 intento con clips de stock. Si nada pasa, NO se sube nada.
@@ -854,18 +1037,26 @@ def main():
                 controles.append("Hecho con clips de stock (la animación no pasó los controles)")
             break
         except Exception as e:  # noqa: BLE001
+            if _es_falta_de_recursos(e):  # sin saldo: reintentar solo gasta tiempo
+                raise SinRecursos(str(e)[:300]) from e
             ultimo_error = e
             print(f"Intento {intento} ({modo}) falló: {e}")
             time.sleep(10)
     else:
-        raise SystemExit(f"No se pudo generar el short: {ultimo_error}")
+        raise RuntimeError(f"No se pudo generar el short: {ultimo_error}")
+    controles.append(texto_voz())
 
-    publicar_en = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=config.HORAS_PARA_APROBAR)
+    publicar_en = hora_de_publicar(historial)
     hora_col = publicar_en.astimezone(dt.timezone(dt.timedelta(hours=-5))).strftime("%d/%m %I:%M %p")
     if DRY_RUN:
         video_id, portada_ok = "DRY_RUN", None
     else:
-        video_id, portada_ok = subir(video, guion, publicar_en, portada)
+        try:
+            video_id, portada_ok = subir(video, guion, publicar_en, portada)
+        except Exception as e:  # noqa: BLE001
+            if _es_falta_de_recursos(e):
+                raise SinRecursos(f"YouTube no deja subir más hoy: {str(e)[:200]}") from e
+            raise
     avisos = []
     controles.append("Subido a YouTube y programado" if not DRY_RUN else "Prueba (no se subió)")
     if portada_ok is True:
@@ -889,7 +1080,9 @@ def main():
     historial.append({"fecha": _hoy_colombia(), "turno": turno, "serie": serie,
                       "tema": guion["tema"], "titulo": guion["titulo"], "video_id": video_id,
                       "frases": guion.get("frases"), "variante": variante, "idea": inv.get("idea"),
-                      "fuentes": inv.get("fuentes"), "coste_usd": coste, "coste_fases": fases})
+                      "fuentes": inv.get("fuentes"), "coste_usd": coste, "coste_fases": fases,
+                      "subido_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                      "publica_utc": publicar_en.isoformat()})
     HISTORY.write_text(json.dumps(historial, ensure_ascii=False, indent=2), encoding="utf-8")
 
     con_cierre = (variante or {}).get("final", "pregunta_y_cierre") == "pregunta_y_cierre"
@@ -918,6 +1111,7 @@ Serie: **{serie}** · {nombre_turno}""" + (f" · idea pedida: «{inv['idea']}»"
 """, encoding="utf-8")
     (OUT / "titulo.txt").write_text(guion["titulo"], encoding="utf-8")
     print("OK:", video_id)
+    return guion["titulo"]
 
 
 if __name__ == "__main__":
