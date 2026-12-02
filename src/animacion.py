@@ -399,9 +399,13 @@ La imagen muestra un cuadro de cada escena de un short (en orden, de izquierda a
 abajo). El protagonista es __PROTA__. Esto dice la voz en cada escena:
 __ESCENAS__
 
-Aprueba (aprobado=true) si: los dibujos se ven bien (no rotos, no vacíos, no manchas sin sentido), los
-personajes se reconocen, y lo que se ve en cada cuadro es coherente con lo que dice la voz. Sé
-razonable: es una caricatura sencilla, no tiene que ser perfecta. En "problemas" explica cada fallo.
+Es una caricatura sencilla: los personajes actúan la historia en unos pocos escenarios y NO se dibuja
+cada objeto que nombra la voz (si dice "una cámara" o "una cafetera" y no aparece, está bien).
+Marca aprobado=false SOLO si hay algo que de verdad se ve mal o confunde:
+- cuadros rotos, vacíos, negros o con manchas o piezas sin sentido;
+- personajes que no se reconocen o que están deformados;
+- algo que CONTRADICE la voz (por ejemplo, la voz habla del espacio y se ve el fondo del mar).
+Si no hay nada de eso, aprueba. En "problemas" explica cada fallo grave en una frase.
 """
 
 
