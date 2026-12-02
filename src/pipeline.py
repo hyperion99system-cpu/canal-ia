@@ -263,6 +263,57 @@ def investigar(client, serie, usados, historial):
                  f"({len(fuentes)} fuentes)" + (f" · idea pedida: «{idea}»" if idea else "")]
 
 
+PROMPT_REPARAR = """Eres el guionista de __CANAL__. Un verificador de datos encontró estos problemas en el guion:
+__PROBLEMAS__
+
+Datos comprobados en internet (los ÚNICOS que el guion puede afirmar):
+__DATOS__
+
+Guion actual (una línea por escena):
+__ESCENAS__
+
+Corrige SOLO lo necesario para que cada afirmación diga exactamente lo que dicen los datos comprobados
+(si un detalle no está en los datos, quítalo o dilo de forma que no afirme nada falso). Mantén:
+- el MISMO número de escenas y el mismo orden; cada escena sigue siendo una frase corta;
+- tal cual las frases fijas que ya tenga (la del gancho con el nombre del protagonista, la que empieza
+  el giro y la pregunta final), el tono y los nombres de los personajes;
+- todos los números con letras, sin símbolos, paréntesis ni comillas.
+Devuelve el título (corregido si hacía falta) y el texto de cada escena."""
+
+ESQUEMA_REPARAR = {
+    "type": "object",
+    "properties": {"titulo": {"type": "string"}, "textos": {"type": "array", "items": {"type": "string"}}},
+    "required": ["titulo", "textos"], "additionalProperties": False,
+}
+
+
+def verificar_y_reparar(client, data, inv, revalidar=None, intentos=2):
+    """Verifica los datos; si hay problemas, la IA corrige esas frases (en vez de tirar todo el trabajo
+    y volver a investigar) y se verifica otra vez. revalidar(data) repite los controles del guion."""
+    for k in range(intentos + 1):
+        try:
+            control = verificar_datos(client, data, inv)
+            return control + (f" (tras {k} corrección{'es' if k > 1 else ''})" if k else "")
+        except ErrorCalidad as e:
+            if k == intentos:
+                raise
+            problemas = str(e).split(":", 1)[-1].strip()
+            print(f"Verificación: problemas encontrados, la IA corrige el guion ({k + 1}/{intentos}): {problemas[:200]}")
+            datos = "\n".join(f"- {d['dato']}" for d in inv["datos"])
+            escenas = "\n".join(f"{i + 1}. {e['texto']}" for i, e in enumerate(data["escenas"]))
+            arreglo = _pedir_json(client, PROMPT_REPARAR.replace("__CANAL__", config.CANAL)
+                                  .replace("__PROBLEMAS__", problemas).replace("__DATOS__", datos)
+                                  .replace("__ESCENAS__", escenas), ESQUEMA_REPARAR)
+            if len(arreglo["textos"]) != len(data["escenas"]):
+                raise ErrorCalidad("La corrección cambió el número de escenas") from e
+            data["titulo"] = arreglo["titulo"].strip() or data["titulo"]
+            for esc, txt in zip(data["escenas"], arreglo["textos"]):
+                esc["texto"] = txt.strip()
+            validar_guion(data)          # largo, números con letras, título...
+            if revalidar:
+                revalidar(data)          # frases del día, plan de animación...
+
+
 def verificar_datos(client, data, inv):
     """Segunda IA: comprueba el guion contra la investigación con fuentes."""
     guion_txt = data["titulo"] + "\n" + "\n".join(e["texto"] for e in data["escenas"])
@@ -380,8 +431,8 @@ def generar_guion(historial, serie):
     revisar_tema_nuevo(data, historial)
     controles.append("Tema nuevo: no se parece a ninguno publicado")
 
-    if config.VERIFICAR_DATOS:  # segunda IA: verificación de datos contra las fuentes
-        controles.append(verificar_datos(client, data, inv))
+    if config.VERIFICAR_DATOS:  # segunda IA: verificación de datos contra las fuentes (y corrección)
+        controles.append(verificar_y_reparar(client, data, inv))
     data["controles"] = controles
     data["serie"] = serie
     return data
