@@ -198,5 +198,41 @@
     "fuentes": null,
     "coste_usd": null,
     "nota": "añadido a mano: el run #36 no pudo guardar el historial"
+  },
+  {
+    "fecha": "2026-12-02",
+    "turno": 1,
+    "serie": "Misterios del espacio",
+    "tema": "Misterios del espacio: la luz del Sol que te toca la cara tardó unos ciento setenta mil años en salir del Sol y solo ocho minutos en llegar a la Tierra",
+    "titulo": "¿Qué edad tiene la luz del Sol que te toca la cara?",
+    "video_id": "lBkaCWj0OzM",
+    "frases": {
+      "gancho": "{prota} tiene la respuesta.",
+      "giro": "Ahora, agárrate:",
+      "pregunta_final": "¿Tú sabías esto? Cuéntamelo en los comentarios."
+    },
+    "variante": {
+      "gancho": "pregunta",
+      "final": "seco"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://ar5iv.labs.arxiv.org/html/2110.10656",
+      "https://en.wikipedia.org/wiki/Sunlight",
+      "https://scienceblog.com/t-sun-energy-170000-years-radiative-zone/",
+      "https://ui.adsabs.harvard.edu/abs/1992ApJ...401..759M/abstract",
+      "https://www.abc.net.au/science/articles/2012/04/24/3483573.htm",
+      "https://www.futura-sciences.com/en/the-light-touching-you-now-began-its-journey-thousands-of-years-ago-why_37153/",
+      "https://www.sciencealert.com/the-sunlight-on-your-face-took-8-minutes-to-reach-earth-but-first-it-spent-170000-years-escaping-the-sun",
+      "https://www.space.com/17170-what-is-the-sun-made-of.html"
+    ],
+    "coste_usd": 0.573,
+    "coste_fases": {
+      "investigación": 0.251,
+      "guion y plan": 0.141,
+      "personajes": 0.11,
+      "fondos": 0.067,
+      "revisión visual": 0.004
+    }
   }
 ]
