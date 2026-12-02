@@ -72,6 +72,14 @@ COSTE_FASES = {}          # cuánto se gastó en cada fase (incluye los intentos
 _ultima_marca = [0.0]
 
 
+def reiniciar_coste():
+    """Pone a cero los contadores (en la cola, cada video lleva su propia cuenta)."""
+    for k in USO:
+        USO[k] = 0
+    COSTE_FASES.clear()
+    _ultima_marca[0] = 0.0
+
+
 def marcar_fase(nombre):
     """Apunta lo gastado desde la marca anterior en la fase `nombre`."""
     ahora = coste_usd()
