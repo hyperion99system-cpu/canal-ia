@@ -445,5 +445,45 @@
     },
     "subido_utc": "2026-12-03T16:26:39+00:00",
     "publica_utc": "2026-12-03T16:26:34+00:00"
+  },
+  {
+    "fecha": "2026-12-03",
+    "turno": 1,
+    "serie": "Historias reales que parecen inventadas",
+    "tema": "La Gran Inundación de Melaza de Boston (1919): una ola de sirope que mató a veintiún personas",
+    "titulo": "¿Cómo una ola de melaza pudo ser tan peligrosa?",
+    "video_id": "XgShVuhvjdc",
+    "frases": {
+      "gancho": "{prota} lo vivió en carne propia.",
+      "giro": "Y lo más loco es que",
+      "pregunta_final": "¿Te sorprendió? Dime del uno al diez en los comentarios."
+    },
+    "variante": {
+      "gancho": "pregunta",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://en.wikipedia.org/wiki/Great_Molasses_Flood",
+      "https://en.wikipedia.org/wiki/Purity_Distilling_Company",
+      "https://kids.britannica.com/students/article/Molasses-Flood-Great-Boston/330326",
+      "https://orderisda.org/culture/stories/a-most-unusual-disaster-bostons-great-molasses-flood-resurfaces/",
+      "https://www.ancestry.com/historical-insights/disaster/accident/molasses-flood-boston-1919",
+      "https://www.bostonglobe.com/metro/2016/11/24/harvard-scientists-dig-into-fluid-dynamics-behind-molasses-disaster/Lt5Ps31AEGGaTL3QiZqB7I/story.html",
+      "https://www.britannica.com/topic/Great-Molasses-Flood",
+      "https://www.newswise.com/articles/molasses-creates-a-sticky-situation",
+      "https://www.sciencealert.com/researchers-are-revisiting-boston-s-deadly-molasses-tsunami-of-1919",
+      "https://www.sciencedaily.com/releases/2016/11/161121090721.htm"
+    ],
+    "coste_usd": 0.563,
+    "coste_fases": {
+      "investigación": 0.302,
+      "guion y plan": 0.139,
+      "personajes": 0.046,
+      "fondos": 0.072,
+      "revisión visual": 0.004
+    },
+    "subido_utc": "2026-12-03T16:34:27+00:00",
+    "publica_utc": "2026-12-03T16:34:22+00:00"
   }
 ]
