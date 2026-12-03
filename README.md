@@ -6,10 +6,10 @@ Tres veces al día (8:17 a. m., 12:17 p. m. y 5:17 p. m., hora Colombia) el sist
 2. Genera la voz con IA (gratis; la voz se elige en `nucleo.yaml`, ahora Álvaro).
 3. Busca clips verticales de stock (Pexels, gratis) para cada escena.
 4. Edita el short 9:16 con subtítulos animados y música.
-5. Lo sube a YouTube **programado para 4 horas después**.
+5. Lo publica en YouTube **en cuanto está listo** (`PUBLICAR_YA` en `config.py`; `False` = programado 4 h después).
 6. Te avisa con un Issue en GitHub (te llega correo / notificación en el celular).
 
-**Aprobar = no hacer nada.** **Rechazar = borrarlo en YouTube Studio** con el link del aviso.
+**Si un video no te gusta, bórralo en YouTube Studio** con el link del aviso.
 Si algo falla, reintenta 3 veces y, si aun así falla, te avisa.
 
 Costo: solo la API de Anthropic (guion, dibujos, investigación y revisiones). El coste real de cada video sale
