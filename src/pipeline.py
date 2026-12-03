@@ -1,8 +1,8 @@
 """Genera un YouTube Short de curiosidades y lo programa en YouTube.
 
 Flujo: guion (IA) -> voz (IA) -> clips de stock -> edición con subtítulos -> subida
-programada (privado + publishAt). Si no haces nada, se publica solo tras
-HORAS_PARA_APROBAR horas. Para rechazarlo, bórralo en YouTube Studio.
+pública inmediata (config.PUBLICAR_YA) o programada (privado + publishAt tras
+HORAS_PARA_APROBAR horas). Para quitar un video, bórralo en YouTube Studio.
 """
 import asyncio
 import datetime as dt
@@ -917,11 +917,11 @@ def subir(video, guion, publicar_en, portada=None):
             "defaultLanguage": "es",
             "defaultAudioLanguage": "es",
         },
-        "status": {
+        "status": ({"privacyStatus": "public", "selfDeclaredMadeForKids": False} if config.PUBLICAR_YA else {
             "privacyStatus": "private",
             "publishAt": publicar_en.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "selfDeclaredMadeForKids": False,
-        },
+        }),
     }
     media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=-1, resumable=True)
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
@@ -1020,6 +1020,8 @@ def subidas_hoy(historial):
 def hora_de_publicar(historial):
     """Al menos HORAS_PARA_APROBAR desde ahora y HORAS_ENTRE_VIDEOS después del último programado."""
     ahora = dt.datetime.now(dt.timezone.utc)
+    if config.PUBLICAR_YA:  # se publica en cuanto está listo
+        return ahora.replace(microsecond=0)
     t = ahora + dt.timedelta(hours=config.HORAS_PARA_APROBAR)
     previas = [dt.datetime.fromisoformat(h["publica_utc"]) for h in historial if h.get("publica_utc")]
     if previas:
@@ -1049,7 +1051,7 @@ def _publicar_en_github(titulo):
                 subprocess.run(["git", "push", "-q"], cwd=ROOT).returncode == 0:
             break
         time.sleep(5)
-    subprocess.run(["gh", "issue", "create", "--title", f"🎬 Revisar short: {titulo}",
+    subprocess.run(["gh", "issue", "create", "--title", (f"🎬 Publicado: {titulo}" if config.PUBLICAR_YA else f"🎬 Revisar short: {titulo}"),
                     "--body-file", str(OUT / "resumen.md")], cwd=ROOT)
 
 
@@ -1129,7 +1131,8 @@ def un_video(historial):
                 raise SinRecursos(f"YouTube no deja subir más hoy: {str(e)[:200]}") from e
             raise
     avisos = []
-    controles.append("Subido a YouTube y programado" if not DRY_RUN else "Prueba (no se subió)")
+    controles.append(("Publicado en YouTube (público ya)" if config.PUBLICAR_YA else "Subido a YouTube y programado")
+                     if not DRY_RUN else "Prueba (no se subió)")
     if portada_ok is True:
         controles.append("Portada puesta en YouTube")
     elif portada_ok is None:  # prueba: no se sube nada, así que no es un error
@@ -1165,10 +1168,11 @@ def un_video(historial):
 Serie: **{serie}** · {nombre_turno}""" + (f" · idea pedida: «{inv['idea']}»" if inv.get("idea") else "") + (
         f"\nVariante (prueba A/B): gancho **{variante['gancho']}**, final **{variante['final']}**" if variante else "") + f"""
 
-**Se publica solo el {hora_col} (hora Colombia)** — duración {segundos:.0f} s.
+""" + (f"**Ya está publicado** ({hora_col}, hora Colombia)" if config.PUBLICAR_YA
+       else f"**Se publica solo el {hora_col} (hora Colombia)**") + f""" — duración {segundos:.0f} s.
 
-- ✅ **Aprobar:** no hagas nada.
-- ❌ **Rechazar:** bórralo aquí → https://studio.youtube.com/video/{video_id}/edit
+- ✅ **Si te gusta:** no hagas nada.
+- ❌ **Si no:** bórralo aquí → https://studio.youtube.com/video/{video_id}/edit
 - 👀 Ver: https://youtu.be/{video_id} (o descarga el video y la portada en "Artifacts" del run)
 
 ### Control de calidad
