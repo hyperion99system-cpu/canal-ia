@@ -485,5 +485,44 @@
     },
     "subido_utc": "2026-12-03T16:34:27+00:00",
     "publica_utc": "2026-12-03T16:34:22+00:00"
+  },
+  {
+    "fecha": "2026-12-03",
+    "turno": 1,
+    "serie": "Tu cerebro y tu cuerpo",
+    "tema": "El cerebro no siente dolor: una violinista tocó el violín mientras le quitaban un tumor del cerebro",
+    "titulo": "¿Se puede tocar el violín mientras te operan el cerebro?",
+    "video_id": "UPjAC6XiIp0",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Y por si fuera poco,",
+      "pregunta_final": "¿Conoces un dato todavía más loco? Escríbelo abajo."
+    },
+    "variante": {
+      "gancho": "paradoja",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://acibademinternational.com/blog/are-you-awake-during-brain-surgery-what-it-means-what-to-expect-and-when-to-see-a-specialist/",
+      "https://edition.cnn.com/2020/02/19/world/violin-brain-surgery-trnd/index.html",
+      "https://pubmed.ncbi.nlm.nih.gov/41355095/",
+      "https://www.cuh.nhs.uk/patient-information/living-with-a-brain-tumour-undergoing-an-awake-craniotomy/",
+      "https://www.epilepsybehavior.com/article/S1525-5050(18)30167-7/fulltext",
+      "https://www.futura-sciences.com/en/your-brain-doesnt-feel-pain-so-why-do-you-get-headaches_26341/",
+      "https://www.ivybraintumorcenter.org/blog/awake-brain-surgery-patient-questions/",
+      "https://www.kch.nhs.uk/news/patient-plays-violin-while-surgeons-remove-brain-tumour/",
+      "https://www.smithsonianmag.com/smart-news/watch-musician-play-violin-during-brain-surgery-180974246/"
+    ],
+    "coste_usd": 0.696,
+    "coste_fases": {
+      "investigación": 0.33,
+      "guion y plan": 0.22,
+      "personajes": 0.05,
+      "fondos": 0.092,
+      "revisión visual": 0.004
+    },
+    "subido_utc": "2026-12-03T16:44:24+00:00",
+    "publica_utc": "2026-12-03T16:44:19+00:00"
   }
 ]
