@@ -361,5 +361,48 @@
     },
     "subido_utc": "2026-12-03T16:03:30+00:00",
     "publica_utc": "2026-12-03T16:03:21+00:00"
+  },
+  {
+    "fecha": "2026-12-03",
+    "turno": 1,
+    "serie": "Animales increíbles",
+    "tema": "La rana de los bosques que se congela en invierno y revive en primavera",
+    "titulo": "¿Cómo revive una rana que se congela en invierno?",
+    "video_id": "6tNS4ISLoa4",
+    "frases": {
+      "gancho": "Acompaña a {prota} a descubrirlo.",
+      "giro": "Ahora, agárrate:",
+      "pregunta_final": "¿Conoces un dato todavía más loco? Escríbelo abajo."
+    },
+    "variante": {
+      "gancho": "pregunta",
+      "final": "seco"
+    },
+    "idea": null,
+    "fuentes": [
+      "http://www.kenstoreylab.com/animal-models-2/invertebrates/rana-sylvatica/",
+      "https://alaskausfws.medium.com/wood-frogs-of-the-far-north-cd8e987e3cce",
+      "https://en.wikipedia.org/wiki/Wood_frog",
+      "https://www.earthdate.org/episodes/frogsicles",
+      "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3827335/",
+      "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4460209/",
+      "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8067143/",
+      "https://www.nps.gov/articles/000/akwoodfrogpheno.htm",
+      "https://www.nps.gov/mima/learn/nature/reptiles-and-amphibians.htm",
+      "https://www.researchgate.net/publication/272511680_Cryoprotectants_and_Extreme_Freeze_Tolerance_in_a_Subarctic_Population_of_the_Wood_Frog",
+      "https://www.researchgate.net/publication/297910690_Freeze_duration_influences_postfreeze_survival_in_the_frog_Rana_sylvatica",
+      "https://www.researchgate.net/publication/360077312_Lessons_from_nature_Leveraging_the_freeze-tolerant_wood_frog_as_a_model_to_improve_organ_cryopreservation_and_biobanking",
+      "https://www.zmescience.com/science/news-science/wood-frogs-alive-frozen/"
+    ],
+    "coste_usd": 0.608,
+    "coste_fases": {
+      "investigación": 0.292,
+      "guion y plan": 0.201,
+      "personajes": 0.028,
+      "fondos": 0.082,
+      "revisión visual": 0.005
+    },
+    "subido_utc": "2026-12-03T16:12:24+00:00",
+    "publica_utc": "2026-12-03T16:12:19+00:00"
   }
 ]
