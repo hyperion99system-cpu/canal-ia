@@ -404,5 +404,46 @@
     },
     "subido_utc": "2026-12-03T16:12:24+00:00",
     "publica_utc": "2026-12-03T16:12:19+00:00"
+  },
+  {
+    "fecha": "2026-12-03",
+    "turno": 1,
+    "serie": "Historia que no te contaron",
+    "tema": "Wojtek, el oso que fue cabo del ejército polaco en la Segunda Guerra Mundial",
+    "titulo": "Un oso fue ascendido a cabo en el ejército polaco",
+    "video_id": "bXIQFDCbbek",
+    "frases": {
+      "gancho": "Te lo cuento con {prota}.",
+      "giro": "Lo que casi nadie sabe es que",
+      "pregunta_final": "¿Tú sabías esto? Cuéntamelo en los comentarios."
+    },
+    "variante": {
+      "gancho": "paradoja",
+      "final": "seco"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://blog.historicenvironment.scot/2018/05/wojtek-the-bear-that-went-to-war/",
+      "https://en.wikipedia.org/wiki/Wojtek",
+      "https://en.wikipedia.org/wiki/Wojtek_(bear)",
+      "https://polishhistory.pl/wojtek-a-bear-who-became-a-soldier/",
+      "https://wattsandwild.com/articles/wojtek-soldier-bear-monte-cassino",
+      "https://ww2history.org/war-in-europe/odd-man-bear-out-corporal-wojtek-polish-ii-corps-wwii/",
+      "https://www.atlasobscura.com/places/soldier-bear-statue",
+      "https://www.bl.uk/stories/blogs/posts/wojtek-the-soldier-bear-from-the-polish-army",
+      "https://www.britannica.com/animal/Wojtek-the-Bear",
+      "https://www.forcesnews.com/feature/wojtek-bear-how-cigarette-eating-ammunition-carrying-bear-helped-boost-morale-polish",
+      "https://www.snopes.com/articles/464800/wojtek-the-bear-wwii-polish-soldier/"
+    ],
+    "coste_usd": 1.39,
+    "coste_fases": {
+      "investigación": 0.606,
+      "guion y plan": 0.475,
+      "personajes": 0.096,
+      "fondos": 0.204,
+      "revisión visual": 0.009
+    },
+    "subido_utc": "2026-12-03T16:26:39+00:00",
+    "publica_utc": "2026-12-03T16:26:34+00:00"
   }
 ]
