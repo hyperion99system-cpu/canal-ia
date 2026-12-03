@@ -51,7 +51,9 @@ MODELO_GUION = "claude-sonnet-5-5"
 PALABRAS_MIN = NUCLEO["formato"]["palabras_min"]
 PALABRAS_MAX = NUCLEO["formato"]["palabras_max"]
 
-# Horas que tienes para revisar antes de que el video se publique solo
+# True: cada video sale PÚBLICO en cuanto está listo. False: se programa (privado + publishAt)
+PUBLICAR_YA = True
+# Solo si PUBLICAR_YA = False: horas para revisar antes de que el video se publique solo
 HORAS_PARA_APROBAR = 4
 
 # Volumen de la música de fondo (0.0 a 1.0); viene del núcleo. Baja sola cuando habla la voz.
