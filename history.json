@@ -317,5 +317,49 @@
     },
     "subido_utc": "2026-12-02T22:15:09+00:00",
     "publica_utc": "2026-12-03T03:31:00+00:00"
+  },
+  {
+    "fecha": "2026-12-03",
+    "turno": 0,
+    "serie": "Enigmas sin resolver",
+    "tema": "Kryptos, la escultura de espías con un mensaje que sigue sin resolverse",
+    "titulo": "Un mensaje de espías ya se leyó y sigue sin resolverse",
+    "video_id": "oMbD7lu_I6U",
+    "frases": {
+      "gancho": "Vamos a averiguarlo con {prota}.",
+      "giro": "Lo que casi nadie sabe es que",
+      "pregunta_final": "¿Tú sabías esto? Cuéntamelo en los comentarios."
+    },
+    "variante": {
+      "gancho": "paradoja",
+      "final": "pregunta_y_cierre"
+    },
+    "idea": null,
+    "fuentes": [
+      "https://content.rrauction.com/kryptos-k4-discovered-not-solved-heres-what-actually-happened/",
+      "https://en.wikipedia.org/wiki/Kryptos",
+      "https://puzzculture.com/2025/12/16/the-kryptos-solution-is-auctioned-off-but-the-mystery-is-far-from-over/",
+      "https://www.amusingplanet.com/2018/07/kryptos-mystery-sculpture-at-cias.html",
+      "https://www.discoveryuk.com/mysteries/kryptos-sculpture-cracking-the-cias-greatest-puzzle/",
+      "https://www.elonka.com/kryptos/",
+      "https://www.itstactical.com/digicom/security/kryptos-the-unbreakable-encryption-right-under-the-nose-of-the-cia/",
+      "https://www.npr.org/2020/01/30/801323608/a-new-and-final-clue-to-kryptos-a-long-standing-puzzle",
+      "https://www.scientificamerican.com/article/a-solution-to-the-cias-kryptos-code-is-found-after-35-years/",
+      "https://www.scientificamerican.com/article/cia-kryptos-puzzle-creator-releases-final-clues/",
+      "https://www.scientificamerican.com/article/how-the-cias-kryptos-sculpture-gave-up-its-final-secret/",
+      "https://www.slate.com/articles/technology/technology/2014/11/new_kryptos_clue_hint_for_solving_the_cia_s_mysterious_sculpture_puzzle.html",
+      "https://www.smithsonianmag.com/smart-news/nobody-has-been-able-to-solve-the-cias-famous-kryptos-sculpture-soon-the-solution-will-be-sold-to-the-highest-bidder-180987200/",
+      "https://www.yahoo.com/entertainment/music/articles/gigantic-mistake-scrambled-sale-kryptos-090000021.html"
+    ],
+    "coste_usd": 0.903,
+    "coste_fases": {
+      "investigación": 0.603,
+      "guion y plan": 0.189,
+      "personajes": 0.044,
+      "fondos": 0.063,
+      "revisión visual": 0.004
+    },
+    "subido_utc": "2026-12-03T16:03:30+00:00",
+    "publica_utc": "2026-12-03T16:03:21+00:00"
   }
 ]
